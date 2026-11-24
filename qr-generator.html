@@ -1,0 +1,998 @@
+<title>QR Code Workshop</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: workbench — controls column on the left, a sticky "cutting mat" preview on the right; stacks preview-first on phones. */
+:root {
+  --bg: #f3f5f4;
+  --panel: #ffffff;
+  --ink: #15211d;
+  --muted: #5d6b66;
+  --line: #d9e0dd;
+  --accent: #1d6b57;
+  --accent-ink: #ffffff;
+  --accent-soft: #e2efea;
+  --mat: #2d6a58;
+  --mat-line: rgba(255,255,255,.13);
+  --mat-line-strong: rgba(255,255,255,.26);
+  --warn: #9a5b00;
+  --warn-soft: #fbf0dc;
+  --ok: #1d6b57;
+  --ok-soft: #e2efea;
+  --bad: #b3261e;
+  --bad-soft: #fbe6e4;
+  --focus: #2f7fd6;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101614; --panel: #18201d; --ink: #e6ece9; --muted: #9aa8a2; --line: #2b3632;
+    --accent: #5cc0a2; --accent-ink: #0d1a16; --accent-soft: #1e3530; --mat: #1c4639;
+    --mat-line: rgba(255,255,255,.08); --mat-line-strong: rgba(255,255,255,.17);
+    --warn: #f0b555; --warn-soft: #33281a; --ok: #5cc0a2; --ok-soft: #1e3530; --bad: #f2867e; --bad-soft: #3a1f1d; --focus: #6aaef5;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101614; --panel: #18201d; --ink: #e6ece9; --muted: #9aa8a2; --line: #2b3632;
+  --accent: #5cc0a2; --accent-ink: #0d1a16; --accent-soft: #1e3530; --mat: #1c4639;
+  --mat-line: rgba(255,255,255,.08); --mat-line-strong: rgba(255,255,255,.17);
+  --warn: #f0b555; --warn-soft: #33281a; --ok: #5cc0a2; --ok-soft: #1e3530; --bad: #f2867e; --bad-soft: #3a1f1d; --focus: #6aaef5;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
+.wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-family: var(--font-display); font-size: 26px; letter-spacing: -.01em; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 20px; align-items: start; }
+.controls { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.preview-col { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 880px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .preview-col { position: static; order: -1; }
+}
+details.sec { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+details.sec > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-family: var(--font-display); font-weight: 600; font-size: 15px; }
+details.sec > summary::-webkit-details-marker { display: none; }
+details.sec > summary .hint { font-family: var(--font-mono); font-weight: 400; font-size: 12px; color: var(--muted); }
+details.sec > summary::after { content: "▾"; color: var(--muted); font-size: 12px; transition: transform .15s; }
+details.sec:not([open]) > summary::after { transform: rotate(-90deg); }
+.sec-body { padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.field > label, .lbl { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+input[type=text], input[type=url], input[type=email], input[type=tel], input[type=number], input[type=password], input[type=datetime-local], select, textarea {
+  width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; min-width: 0; }
+textarea { resize: vertical; min-height: 64px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible, .chip:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 2px; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+.check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: inherit; font-size: 13px; font-weight: 500; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+.seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--ink); padding: 7px 12px; cursor: pointer; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.seg button small { display: block; font-family: var(--font-mono); font-size: 11px; opacity: .8; }
+.styles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.style-card { font: inherit; text-align: left; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 9px; padding: 10px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+.style-card svg { width: 100%; height: auto; max-width: 84px; }
+.style-card b { font-family: var(--font-display); font-size: 14px; }
+.style-card span { font-size: 12px; color: var(--muted); }
+.style-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.range-row { display: flex; align-items: center; gap: 10px; }
+.range-row output { font-family: var(--font-mono); font-size: 12px; min-width: 64px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note { font-size: 12.5px; color: var(--muted); margin: 0; }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+.payload { font-family: var(--font-mono); font-size: 12px; background: var(--bg); border: 1px dashed var(--line); border-radius: 7px; padding: 8px 10px; white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto; color: var(--muted); margin: 0; }
+.banner { font-size: 12.5px; border-radius: 7px; padding: 8px 10px; margin: 0; }
+.banner.warn { background: var(--warn-soft); color: var(--warn); }
+.banner.bad { background: var(--bad-soft); color: var(--bad); }
+.color-row { display: flex; align-items: center; gap: 8px; }
+.color-row input[type=color] { width: 40px; height: 34px; border: 1px solid var(--line); border-radius: 7px; padding: 2px; background: var(--bg); cursor: pointer; flex: none; }
+.color-row input[type=text] { font-family: var(--font-mono); font-size: 12.5px; }
+.logo-drop { display: flex; align-items: center; gap: 12px; border: 1px dashed var(--line); border-radius: 9px; padding: 10px; }
+.logo-drop.drag { border-color: var(--accent); background: var(--accent-soft); }
+.logo-thumb { width: 52px; height: 52px; border-radius: 8px; background: var(--bg) center/contain no-repeat; border: 1px solid var(--line); flex: none; }
+.logo-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+/* preview */
+.stage { border-radius: 12px; padding: 22px; background-color: var(--mat);
+  background-image: linear-gradient(var(--mat-line-strong) 1px, transparent 1px), linear-gradient(90deg, var(--mat-line-strong) 1px, transparent 1px),
+    linear-gradient(var(--mat-line) 1px, transparent 1px), linear-gradient(90deg, var(--mat-line) 1px, transparent 1px);
+  background-size: 50px 50px, 50px 50px, 10px 10px, 10px 10px; display: flex; align-items: center; justify-content: center; min-height: 260px; position: relative; }
+.stage .ruler { position: absolute; left: 10px; bottom: 6px; font-family: var(--font-mono); font-size: 10.5px; color: rgba(255,255,255,.6); }
+#qrHolder { width: 100%; max-width: 360px; display: flex; justify-content: center; }
+#qrHolder svg { width: 100%; height: auto; display: block; max-width: 100%; filter: drop-shadow(0 6px 14px rgba(0,0,0,.25)); }
+#qrHolder.transparent svg { background: repeating-conic-gradient(#cfd6d3 0 25%, #f4f6f5 0 50%) 0 0 / 12px 12px; }
+.empty { color: rgba(255,255,255,.85); text-align: center; font-size: 13px; max-width: 260px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin: 0; }
+.specs div { min-width: 0; }
+.specs dt { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.specs dd { margin: 0; font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 4px 10px; align-self: flex-start; }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.issues { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+.exports { display: flex; flex-wrap: wrap; gap: 8px; }
+#status { font-size: 12.5px; color: var(--muted); min-height: 1.2em; margin: 0; }
+.hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>QR Code Workshop</h1>
+      <p class="sub">Make QR codes for print, screens and the laser cutter.</p>
+    </div>
+  </header>
+
+  <div class="app">
+    <div class="controls">
+      <!-- CONTENT -->
+      <details class="sec" open>
+        <summary>Content <span class="hint" id="typeHint">URL</span></summary>
+        <div class="sec-body">
+          <div class="chips" id="typeChips" role="group" aria-label="QR code type"></div>
+          <div id="fields" class="row"></div>
+          <div class="field">
+            <span class="lbl">Encoded data</span>
+            <pre class="payload" id="payload"></pre>
+          </div>
+        </div>
+      </details>
+
+      <!-- STYLE -->
+      <details class="sec" open>
+        <summary>Style <span class="hint" id="styleHint"></span></summary>
+        <div class="sec-body">
+          <div class="styles" id="styleCards" role="group" aria-label="Module style"></div>
+          <div class="field" id="scaleField">
+            <label for="moduleScale">Module size <span style="font-weight:400">(material left between modules)</span></label>
+            <div class="range-row"><input type="range" id="moduleScale" min="60" max="100" step="1"><output id="moduleScaleOut"></output></div>
+            <p class="banner warn" id="scaleNote" hidden>Below 75%, dense codes get hard to scan. Make the code bigger or keep modules at 75% or more.</p>
+          </div>
+          <div class="field" id="eyeModeField">
+            <span class="lbl">Corner eyes</span>
+            <div class="seg" id="eyeMode"></div>
+            <p class="note" id="eyeModeNote"></p>
+          </div>
+          <div class="row" id="eyeShapeRow">
+            <div class="field" id="eyeOuterField"><span class="lbl">Eye frame</span><div class="seg" id="eyeOuter"></div></div>
+            <div class="field"><span class="lbl">Eye center</span><div class="seg" id="eyeInner"></div></div>
+          </div>
+        </div>
+      </details>
+
+      <!-- ECC -->
+      <details class="sec" open>
+        <summary>Error correction <span class="hint" id="eccHint"></span></summary>
+        <div class="sec-body">
+          <div class="seg" id="ecl"></div>
+          <p class="note">Higher levels survive more damage and allow a bigger logo, but need more modules for the same data.</p>
+          <div class="field" style="max-width:220px">
+            <label for="minVersion">Minimum version (density)</label>
+            <select id="minVersion"></select>
+          </div>
+        </div>
+      </details>
+
+      <!-- LOGO -->
+      <details class="sec" open>
+        <summary>Logo <span class="hint" id="logoHint"></span></summary>
+        <div class="sec-body">
+          <div class="logo-drop" id="logoDrop">
+            <div class="logo-thumb" id="logoThumb"></div>
+            <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+              <div class="logo-actions">
+                <label class="btn" for="logoFile">Upload image</label>
+                <button class="btn" id="logoSample" type="button">Sample logo</button>
+                <button class="btn" id="logoRemove" type="button">Remove</button>
+              </div>
+              <span class="note">PNG, JPG or SVG. You can also drop a file here.</span>
+            </div>
+            <input type="file" id="logoFile" class="hidden-input" accept="image/*">
+          </div>
+          <div id="logoControls" class="sec-body" style="padding:0">
+            <div class="field">
+              <label for="logoK">Logo size</label>
+              <div class="range-row"><input type="range" id="logoK" min="3" max="3" step="2"><output id="logoKOut"></output></div>
+              <p class="note" id="logoLimit"></p>
+            </div>
+            <div class="row">
+              <div class="field">
+                <label for="logoPad">Padding around logo</label>
+                <div class="range-row"><input type="range" id="logoPad" min="0" max="2" step="0.1"><output id="logoPadOut"></output></div>
+              </div>
+              <div class="field"><span class="lbl">Cleared area</span><div class="seg" id="logoShape"></div></div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- COLORS -->
+      <details class="sec" open>
+        <summary>Colors</summary>
+        <div class="sec-body">
+          <div class="row">
+            <div class="field"><label for="fgText">Modules</label>
+              <div class="color-row"><input type="color" id="fg" aria-label="Module color"><input type="text" id="fgText" spellcheck="false"></div></div>
+            <div class="field"><label for="bgText">Background</label>
+              <div class="color-row"><input type="color" id="bg" aria-label="Background color"><input type="text" id="bgText" spellcheck="false"></div>
+              <label class="check"><input type="checkbox" id="transparent"> Transparent</label></div>
+            <div class="field"><label for="eyeText">Corner eyes</label>
+              <div class="color-row"><input type="color" id="eye" aria-label="Eye color"><input type="text" id="eyeText" spellcheck="false"></div>
+              <label class="check"><input type="checkbox" id="eyeSame"> Same as modules</label></div>
+          </div>
+          <p class="banner warn" id="contrastWarn" hidden></p>
+        </div>
+      </details>
+
+      <!-- FRAME -->
+      <details class="sec" open>
+        <summary>Frame &amp; caption <span class="hint" id="frameHint"></span></summary>
+        <div class="sec-body">
+          <div class="seg" id="frame"></div>
+          <div id="frameControls" class="sec-body" style="padding:0">
+            <div class="row" id="captionRow">
+              <div class="field"><label for="caption">Caption</label><input type="text" id="caption" maxlength="40"></div>
+              <div class="field"><span class="lbl">Position</span><div class="seg" id="capPos"></div></div>
+            </div>
+            <div class="row" id="captionRow2">
+              <div class="field"><label for="capFont">Font</label>
+                <select id="capFont">
+                  <option value="sans">Sans (Arial)</option>
+                  <option value="grotesk">Bold sans (Arial Black)</option>
+                  <option value="serif">Serif (Georgia)</option>
+                  <option value="mono">Monospace (Courier)</option>
+                </select></div>
+              <div class="field"><label for="capSize">Caption size</label>
+                <div class="range-row"><input type="range" id="capSize" min="1.5" max="5" step="0.1"><output id="capSizeOut"></output></div></div>
+            </div>
+            <div class="row">
+              <div class="field" id="frameColorField"><label for="frameColorText">Frame</label>
+                <div class="color-row"><input type="color" id="frameColor" aria-label="Frame color"><input type="text" id="frameColorText" spellcheck="false"></div></div>
+              <div class="field" id="capColorField"><label for="capColorText">Caption text</label>
+                <div class="color-row"><input type="color" id="capColor" aria-label="Caption color"><input type="text" id="capColorText" spellcheck="false"></div></div>
+            </div>
+            <div class="row" id="borderRow">
+              <div class="field"><label for="frameT">Border thickness</label>
+                <div class="range-row"><input type="range" id="frameT" min="0.5" max="4" step="0.25"><output id="frameTOut"></output></div></div>
+              <div class="field"><label for="frameR">Corner radius</label>
+                <div class="range-row"><input type="range" id="frameR" min="0" max="6" step="0.25"><output id="frameROut"></output></div></div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- SIZE -->
+      <details class="sec" open>
+        <summary>Size <span class="hint" id="sizeHint"></span></summary>
+        <div class="sec-body">
+          <div class="row">
+            <div class="field"><label for="size">Total width</label><input type="number" id="size" min="1" step="any"></div>
+            <div class="field"><span class="lbl">Unit</span><div class="seg" id="unit"></div></div>
+            <div class="field" id="dpiField"><label for="dpi">PNG resolution (DPI)</label><input type="number" id="dpi" min="72" max="1200" step="1"></div>
+          </div>
+          <div class="field">
+            <label for="quiet">Quiet zone (margin)</label>
+            <div class="range-row"><input type="range" id="quiet" min="0" max="10" step="1"><output id="quietOut"></output></div>
+            <p class="note">Scanners expect 4 modules of empty space around the code. Use less only if the surface around it is plain.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <aside class="preview-col">
+      <div class="stage">
+        <div id="qrHolder"></div>
+        <span class="ruler" id="ruler"></span>
+      </div>
+      <div class="card">
+        <dl class="specs" id="specs"></dl>
+        <span class="pill" id="laserPill"></span>
+        <ul class="issues" id="laserIssues"></ul>
+      </div>
+      <div class="card">
+        <div class="exports">
+          <button class="btn primary" id="dlSvg" type="button">Download SVG</button>
+          <button class="btn primary" id="dlPng" type="button">Download PNG</button>
+          <button class="btn" id="copySvg" type="button">Copy SVG code</button>
+        </div>
+        <p id="status" role="status"></p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+(function () {
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+// UTF-8 for byte mode
+if (window.qrcode) qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(s));
+
+/* ---------- constants ---------- */
+const ECC = { L: { pct: 7, frac: 0.07 }, M: { pct: 15, frac: 0.15 }, Q: { pct: 25, frac: 0.25 }, H: { pct: 30, frac: 0.30 } };
+const LOGO_SAFETY = 0.8;
+const ALIGN = [[],[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]];
+const FONTS = {
+  sans: "Arial, Helvetica, sans-serif",
+  grotesk: "'Arial Black', 'Helvetica Neue', Arial, sans-serif",
+  serif: "Georgia, 'Times New Roman', serif",
+  mono: "'Courier New', Courier, monospace"
+};
+const SAMPLE_LOGO = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>' +
+  '<circle cx="50" cy="50" r="27" fill="none" stroke="#fff" stroke-width="11"/><rect x="56" y="56" width="11" height="26" rx="5.5" transform="rotate(-45 61.5 69)" fill="#fff"/></svg>');
+
+const TYPES = {
+  url:   { label: "Link", fields: [{ k: "url", label: "Website address", type: "url", ph: "https://example.com", full: true }] },
+  text:  { label: "Text", fields: [{ k: "text", label: "Text", type: "textarea", ph: "Any text up to a few hundred characters", full: true }] },
+  email: { label: "Email", fields: [{ k: "to", label: "To", type: "email", ph: "name@example.com" }, { k: "subject", label: "Subject", type: "text" }, { k: "body", label: "Message", type: "textarea", full: true }] },
+  phone: { label: "Phone", fields: [{ k: "phone", label: "Phone number", type: "tel", ph: "+1 555 010 0199" }] },
+  sms:   { label: "SMS", fields: [{ k: "phone", label: "Phone number", type: "tel", ph: "+1 555 010 0199" }, { k: "msg", label: "Message", type: "textarea", full: true }] },
+  wifi:  { label: "Wi‑Fi", fields: [{ k: "ssid", label: "Network name (SSID)", type: "text" }, { k: "pw", label: "Password", type: "text" },
+           { k: "sec", label: "Security", type: "select", opts: [["WPA", "WPA/WPA2/WPA3"], ["WEP", "WEP"], ["nopass", "None (open)"]] }, { k: "hidden", label: "Hidden network", type: "check" }] },
+  vcard: { label: "Contact", fields: [{ k: "first", label: "First name", type: "text" }, { k: "last", label: "Last name", type: "text" },
+           { k: "org", label: "Company", type: "text" }, { k: "title", label: "Job title", type: "text" }, { k: "phone", label: "Phone", type: "tel" },
+           { k: "email", label: "Email", type: "email" }, { k: "url", label: "Website", type: "url" }, { k: "street", label: "Street", type: "text" },
+           { k: "city", label: "City", type: "text" }, { k: "region", label: "State / region", type: "text" }, { k: "zip", label: "Postal code", type: "text" },
+           { k: "country", label: "Country", type: "text" }, { k: "note", label: "Note", type: "textarea", full: true }] },
+  event: { label: "Event", fields: [{ k: "title", label: "Event title", type: "text" }, { k: "loc", label: "Location", type: "text" },
+           { k: "start", label: "Starts", type: "datetime-local" }, { k: "end", label: "Ends", type: "datetime-local" }, { k: "desc", label: "Description", type: "textarea", full: true }] },
+  geo:   { label: "Location", fields: [{ k: "lat", label: "Latitude", type: "text", ph: "40.7484" }, { k: "lng", label: "Longitude", type: "text", ph: "-73.9857" }, { k: "q", label: "Label (optional)", type: "text" }] }
+};
+
+/* ---------- state ---------- */
+const DEFAULTS = {
+  type: "url",
+  fields: {
+    url: { url: "https://example.com/menu" },
+    text: { text: "Hello from the workshop" },
+    email: { to: "", subject: "", body: "" },
+    phone: { phone: "" },
+    sms: { phone: "", msg: "" },
+    wifi: { ssid: "Workshop-Guest", pw: "example-pass", sec: "WPA", hidden: false },
+    vcard: { first: "Sam", last: "Example", org: "", title: "", phone: "", email: "", url: "", street: "", city: "", region: "", zip: "", country: "", note: "" },
+    event: { title: "", loc: "", start: "", end: "", desc: "" },
+    geo: { lat: "", lng: "", q: "" }
+  },
+  style: "circles", moduleScale: 85, eyeMode: "solid", eyeOuter: "rounded", eyeInner: "rounded",
+  ecl: "H", minVersion: 0,
+  logo: SAMPLE_LOGO, logoFrac: 0.3, logoPad: 0.6, logoShape: "square",
+  fg: "#15211d", bg: "#ffffff", transparent: false, eyeSame: false, eye: "#1d6b57",
+  frame: "none", caption: "SCAN ME", capPos: "bottom", capSize: 2.6, capFont: "grotesk",
+  frameColor: "#15211d", capColor: "#ffffff", frameT: 1, frameR: 1.5,
+  size: 50, unit: "mm", dpi: 300, quiet: 4
+};
+let S = JSON.parse(JSON.stringify(DEFAULTS));
+try {
+  const saved = JSON.parse(localStorage.getItem("qr-workshop-v1") || "null");
+  if (saved && typeof saved === "object") {
+    const f = Object.assign({}, S.fields);
+    for (const t in saved.fields || {}) f[t] = Object.assign({}, f[t] || {}, saved.fields[t]);
+    S = Object.assign(S, saved, { fields: f });
+  }
+} catch (e) { /* storage unavailable */ }
+let saveTimer = null;
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem("qr-workshop-v1", JSON.stringify(S)); }
+    catch (e) { try { localStorage.setItem("qr-workshop-v1", JSON.stringify(Object.assign({}, S, { logo: null }))); } catch (e2) {} }
+  }, 300);
+}
+
+/* ---------- payload builders ---------- */
+const wifiEsc = (s) => String(s || "").replace(/([\\;,:"])/g, "\\$1");
+const vEsc = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
+const icsDate = (v) => v ? v.replace(/[-:]/g, "").slice(0, 13) + "00" : "";
+function buildPayload() {
+  const f = S.fields[S.type] || {};
+  switch (S.type) {
+    case "url": {
+      let u = (f.url || "").trim();
+      if (u && !/^[a-z][a-z0-9+.-]*:/i.test(u)) u = "https://" + u;
+      return u;
+    }
+    case "text": return f.text || "";
+    case "email": {
+      if (!(f.to || "").trim()) return "";
+      const q = [];
+      if (f.subject) q.push("subject=" + encodeURIComponent(f.subject));
+      if (f.body) q.push("body=" + encodeURIComponent(f.body));
+      return "mailto:" + f.to.trim() + (q.length ? "?" + q.join("&") : "");
+    }
+    case "phone": { const p = (f.phone || "").replace(/[^\d+*#]/g, ""); return p ? "tel:" + p : ""; }
+    case "sms": { const p = (f.phone || "").replace(/[^\d+*#]/g, ""); return p ? "SMSTO:" + p + ":" + (f.msg || "") : ""; }
+    case "wifi": {
+      if (!(f.ssid || "")) return "";
+      let s = "WIFI:T:" + (f.sec || "WPA") + ";S:" + wifiEsc(f.ssid) + ";";
+      if (f.sec !== "nopass") s += "P:" + wifiEsc(f.pw) + ";";
+      if (f.hidden) s += "H:true;";
+      return s + ";";
+    }
+    case "vcard": {
+      const has = Object.keys(f).some((k) => (f[k] || "").toString().trim());
+      if (!has) return "";
+      const L = ["BEGIN:VCARD", "VERSION:3.0", "N:" + vEsc(f.last) + ";" + vEsc(f.first) + ";;;", "FN:" + vEsc([f.first, f.last].filter(Boolean).join(" ") || f.org)];
+      if (f.org) L.push("ORG:" + vEsc(f.org));
+      if (f.title) L.push("TITLE:" + vEsc(f.title));
+      if (f.phone) L.push("TEL;TYPE=CELL:" + f.phone);
+      if (f.email) L.push("EMAIL:" + f.email);
+      if (f.url) L.push("URL:" + f.url);
+      if (f.street || f.city || f.region || f.zip || f.country)
+        L.push("ADR;TYPE=WORK:;;" + [f.street, f.city, f.region, f.zip, f.country].map(vEsc).join(";"));
+      if (f.note) L.push("NOTE:" + vEsc(f.note));
+      L.push("END:VCARD");
+      return L.join("\n");
+    }
+    case "event": {
+      if (!(f.title || "").trim()) return "";
+      const L = ["BEGIN:VEVENT", "SUMMARY:" + vEsc(f.title)];
+      if (f.loc) L.push("LOCATION:" + vEsc(f.loc));
+      if (f.start) L.push("DTSTART:" + icsDate(f.start));
+      if (f.end) L.push("DTEND:" + icsDate(f.end));
+      if (f.desc) L.push("DESCRIPTION:" + vEsc(f.desc));
+      L.push("END:VEVENT");
+      return L.join("\n");
+    }
+    case "geo": {
+      const la = parseFloat(f.lat), ln = parseFloat(f.lng);
+      if (!isFinite(la) || !isFinite(ln)) return "";
+      return "geo:" + la + "," + ln + (f.q ? "?q=" + encodeURIComponent(f.q) : "");
+    }
+  }
+  return "";
+}
+
+/* ---------- QR matrix + geometry helpers ---------- */
+function makeQR(text, ecl, minV) {
+  let qr = qrcode(0, ecl); qr.addData(text, "Byte"); qr.make();
+  let n = qr.getModuleCount(), v = (n - 17) / 4;
+  if (minV > v) { qr = qrcode(minV, ecl); qr.addData(text, "Byte"); qr.make(); n = qr.getModuleCount(); v = minV; }
+  const m = [];
+  for (let r = 0; r < n; r++) { const row = []; for (let c = 0; c < n; c++) row.push(qr.isDark(r, c)); m.push(row); }
+  return { m, n, v };
+}
+const maskCache = {};
+function functionMask(v) {
+  if (maskCache[v]) return maskCache[v];
+  const n = 17 + 4 * v, f = Array.from({ length: n }, () => new Uint8Array(n));
+  const mark = (r0, c0, h, w) => { for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++) if (r >= 0 && c >= 0 && r < n && c < n) f[r][c] = 1; };
+  mark(0, 0, 9, 9); mark(0, n - 8, 9, 8); mark(n - 8, 0, 8, 9);
+  mark(6, 0, 1, n); mark(0, 6, n, 1);
+  const pos = ALIGN[v] || [];
+  for (const r of pos) for (const c of pos) {
+    if ((r === 6 && c === 6) || (r === 6 && c === pos[pos.length - 1]) || (r === pos[pos.length - 1] && c === 6)) continue;
+    mark(r - 2, c - 2, 5, 5);
+  }
+  if (v >= 7) { mark(0, n - 11, 6, 3); mark(n - 11, 0, 3, 6); }
+  let fn = 0; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) fn += f[r][c];
+  return (maskCache[v] = { f, dataModules: n * n - fn });
+}
+function inLogo(r, c, n, k, shape) {
+  if (!k) return false;
+  const c0 = (n - 1) / 2, dr = r - c0, dc = c - c0, h = (k - 1) / 2;
+  if (shape === "circle") return dr * dr + dc * dc <= (k / 2) * (k / 2);
+  return Math.abs(dr) <= h && Math.abs(dc) <= h;
+}
+function logoDamage(n, v, k, shape) {
+  const { f } = functionMask(v);
+  let covered = 0;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!f[r][c] && inLogo(r, c, n, k, shape)) covered++;
+  return covered / 8 + k * 0.75; // whole codewords + partial codewords along the edges
+}
+function logoMaxK(n, v, ecl, shape) {
+  const { dataModules } = functionMask(v);
+  const budget = Math.floor(dataModules / 8) * ECC[ecl].frac * LOGO_SAFETY;
+  let best = 0;
+  for (let k = 3; k <= n - 18; k += 2) { if (logoDamage(n, v, k, shape) <= budget) best = k; else break; }
+  return best;
+}
+
+/* ---------- SVG building ---------- */
+const fx = (x) => +x.toFixed(3);
+function rr(x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  if (r < 0.001) return `M${fx(x)} ${fx(y)}h${fx(w)}v${fx(h)}h${fx(-w)}z`;
+  return `M${fx(x + r)} ${fx(y)}h${fx(w - 2 * r)}a${fx(r)} ${fx(r)} 0 0 1 ${fx(r)} ${fx(r)}v${fx(h - 2 * r)}a${fx(r)} ${fx(r)} 0 0 1 ${fx(-r)} ${fx(r)}` +
+    `h${fx(-(w - 2 * r))}a${fx(r)} ${fx(r)} 0 0 1 ${fx(-r)} ${fx(-r)}v${fx(-(h - 2 * r))}a${fx(r)} ${fx(r)} 0 0 1 ${fx(r)} ${fx(-r)}z`;
+}
+const escXml = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[ch]);
+function moduleScale() { return S.style === "standard" ? 1 : S.moduleScale / 100; }
+function cell(x, y) {
+  const s = moduleScale(), o = (1 - s) / 2;
+  if (S.style === "circles") return rr(x + o, y + o, s, s, s / 2);
+  return rr(x + o, y + o, s, s, 0);
+}
+function eyeMode() { return S.style === "standard" ? "solid" : S.eyeMode; }
+
+function layout(n) {
+  const q = +S.quiet, codeW = n + 2 * q, t = +S.frameT, B = +S.capSize * 1.9;
+  let W = codeW, H = codeW, ox = q, oy = q, capY = null, codeBox = [0, 0];
+  if (S.frame === "border") { W = H = codeW + 2 * t; ox = oy = t + q; codeBox = [t, t]; }
+  else if (S.frame === "banner") {
+    W = codeW + 2 * t; H = codeW + 2 * t + B;
+    if (S.capPos === "top") { codeBox = [t, t + B]; capY = (t + B) / 2 + t / 2; }
+    else { codeBox = [t, t]; capY = t + codeW + (B + t) / 2 - t / 2; }
+    ox = codeBox[0] + q; oy = codeBox[1] + q;
+  } else if (S.frame === "caption") {
+    H = codeW + B;
+    if (S.capPos === "top") { codeBox = [0, B]; capY = B / 2 + q * 0.35; }
+    else { codeBox = [0, 0]; capY = codeW + B / 2 - q * 0.35; }
+    ox = q; oy = codeBox[1] + q;
+  }
+  return { q, codeW, t, B, W, H, ox, oy, capY, codeBox };
+}
+
+function buildSVG(Q, forExport) {
+  const { m, n } = Q, L = layout(n), s = moduleScale(), o = S.style === "standard" ? 0 : (1 - s) / 2;
+  const k = Q.logoK, shape = S.logoShape, eyeCol = S.eyeSame ? S.fg : S.eye;
+  const inFinder = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+  const parts = [];
+  // data modules
+  let d = "";
+  if (S.style === "standard") {
+    for (let r = 0; r < n; r++) {
+      let c = 0;
+      while (c < n) {
+        if (m[r][c] && !inFinder(r, c) && !inLogo(r, c, n, k, shape)) {
+          let e = c; while (e < n && m[r][e] && !inFinder(r, e) && !inLogo(r, e, n, k, shape)) e++;
+          d += `M${c} ${r}h${e - c}v1h${-(e - c)}z`; c = e;
+        } else c++;
+      }
+    }
+  } else {
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++)
+      if (m[r][c] && !inFinder(r, c) && !inLogo(r, c, n, k, shape)) d += cell(c, r);
+  }
+  // eyes
+  let e = "";
+  const finders = [[0, 0], [0, n - 7], [n - 7, 0]];
+  const ow = 7 - 2 * o, hw = 5 + 2 * o, cw = 3 - 2 * o;
+  const outerR = S.eyeOuter === "circle" ? ow / 2 : S.eyeOuter === "rounded" ? ow * 0.28 : 0;
+  const holeR = S.eyeOuter === "circle" ? hw / 2 : S.eyeOuter === "rounded" ? Math.max(0, outerR - (1 - 2 * o)) : 0;
+  const centerR = S.eyeInner === "circle" ? cw / 2 : S.eyeInner === "rounded" ? cw * 0.3 : 0;
+  for (const [R, C] of finders) {
+    if (eyeMode() === "separate") {
+      // ring as separate modules (so the light island inside stays attached); the 3x3 center is already an island, so it stays one piece
+      for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if ((r === 0 || r === 6 || c === 0 || c === 6) && m[R + r][C + c]) e += cell(C + c, R + r);
+    } else {
+      e += rr(C + o, R + o, ow, ow, outerR) + rr(C + 1 - o, R + 1 - o, hw, hw, holeR);
+    }
+    e += rr(C + 2 + o, R + 2 + o, cw, cw, centerR);
+  }
+  const W = fx(L.W), H = fx(L.H);
+  let wAttr = W, hAttr = H;
+  if (forExport) {
+    const u = S.unit === "px" ? "" : S.unit;
+    const w = +S.size || 1;
+    wAttr = fx(w) + u; hAttr = fx(w * L.H / L.W) + u;
+    if (forExport === "px") { wAttr = forExport.w; }
+  }
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${wAttr}" height="${hAttr}">`);
+  // background + frame
+  const bgFill = S.transparent ? null : S.bg;
+  if (S.frame === "border" || S.frame === "banner") {
+    const [bx, by] = L.codeBox, R = +S.frameR, innerR = Math.max(0, R - L.t);
+    parts.push(`<path fill="${S.frameColor}" fill-rule="evenodd" d="${rr(0, 0, L.W, L.H, R)}${rr(bx, by, L.codeW, L.codeW, innerR)}"/>`);
+    if (bgFill) parts.push(`<path fill="${bgFill}" d="${rr(bx, by, L.codeW, L.codeW, innerR)}"/>`);
+  } else if (bgFill) {
+    parts.push(`<rect width="${W}" height="${H}" fill="${bgFill}"/>`);
+  }
+  if ((S.frame === "banner" || S.frame === "caption") && S.caption.trim()) {
+    const txt = S.caption.trim(), fs = +S.capSize, est = txt.length * fs * 0.66 + fs * 0.1 * txt.length, avail = L.W * 0.9;
+    const fit = est > avail ? ` textLength="${fx(avail)}" lengthAdjust="spacingAndGlyphs"` : "";
+    parts.push(`<text x="${fx(L.W / 2)}" y="${fx(L.capY)}" fill="${S.capColor}" font-family="${escXml(FONTS[S.capFont] || FONTS.sans)}" font-weight="700" font-size="${fx(fs)}" letter-spacing="${fx(fs * 0.1)}" text-anchor="middle" dominant-baseline="central"${fit}>${escXml(txt)}</text>`);
+  }
+  parts.push(`<g transform="translate(${fx(L.ox)} ${fx(L.oy)})">`);
+  if (d) parts.push(`<path fill="${S.fg}" d="${d}"${S.style === "standard" ? ' shape-rendering="crispEdges"' : ""}/>`);
+  if (e) parts.push(`<path fill="${eyeCol}" fill-rule="evenodd" d="${e}"/>`);
+  if (k && S.logo) {
+    const pad = +S.logoPad, size = Math.max(0.5, (shape === "circle" ? k * 0.78 : k) - 2 * pad), pos = (n - size) / 2;
+    parts.push(`<image href="${S.logo}" x="${fx(pos)}" y="${fx(pos)}" width="${fx(size)}" height="${fx(size)}" preserveAspectRatio="xMidYMid meet"/>`);
+  }
+  parts.push(`</g></svg>`);
+  return { svg: parts.join(""), L };
+}
+
+/* ---------- UI construction ---------- */
+function segment(id, options, getVal, setVal) {
+  const el = $(id); el.setAttribute("role", "group");
+  el.innerHTML = "";
+  for (const [val, label, small] of options) {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.v = val;
+    b.textContent = label;
+    if (small) { const sm = document.createElement("small"); sm.textContent = small; b.appendChild(sm); }
+    b.addEventListener("click", () => { setVal(val); syncSegments(); render(); });
+    el.appendChild(b);
+  }
+  segs.push([el, getVal]);
+}
+const segs = [];
+function syncSegments() { for (const [el, get] of segs) for (const b of el.children) b.setAttribute("aria-pressed", String(b.dataset.v === String(get()))); }
+
+// type chips
+for (const t in TYPES) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "chip"; b.dataset.v = t; b.textContent = TYPES[t].label;
+  b.addEventListener("click", () => { S.type = t; buildFields(); render(); });
+  $("typeChips").appendChild(b);
+}
+function buildFields() {
+  for (const b of $("typeChips").children) b.setAttribute("aria-pressed", String(b.dataset.v === S.type));
+  $("typeHint").textContent = TYPES[S.type].label;
+  const box = $("fields"); box.innerHTML = "";
+  const vals = S.fields[S.type] || (S.fields[S.type] = {});
+  for (const f of TYPES[S.type].fields) {
+    const wrap = document.createElement("div"); wrap.className = "field";
+    if (f.full) wrap.style.gridColumn = "1 / -1";
+    const id = "f_" + S.type + "_" + f.k;
+    let input;
+    if (f.type === "check") {
+      const lab = document.createElement("label"); lab.className = "check";
+      input = document.createElement("input"); input.type = "checkbox"; input.id = id; input.checked = !!vals[f.k];
+      input.addEventListener("change", () => { vals[f.k] = input.checked; render(); });
+      lab.append(input, document.createTextNode(" " + f.label));
+      wrap.style.justifyContent = "flex-end"; wrap.appendChild(lab); box.appendChild(wrap); continue;
+    }
+    const lab = document.createElement("label"); lab.htmlFor = id; lab.textContent = f.label; wrap.appendChild(lab);
+    if (f.type === "textarea") input = document.createElement("textarea");
+    else if (f.type === "select") {
+      input = document.createElement("select");
+      for (const [v, l] of f.opts) { const op = document.createElement("option"); op.value = v; op.textContent = l; input.appendChild(op); }
+    } else { input = document.createElement("input"); input.type = f.type; }
+    input.id = id; if (f.ph) input.placeholder = f.ph;
+    input.value = vals[f.k] != null ? vals[f.k] : (f.type === "select" ? f.opts[0][0] : "");
+    if (f.type === "select" && vals[f.k] == null) vals[f.k] = input.value;
+    input.addEventListener("input", () => { vals[f.k] = input.value; render(); });
+    wrap.appendChild(input); box.appendChild(wrap);
+  }
+}
+
+// style cards
+const STYLE_INFO = [
+  ["standard", "Standard", "Full squares"],
+  ["offset", "Offset", "Smaller squares, cuttable"],
+  ["circles", "Circles", "Round dots, cuttable"]
+];
+function styleThumb(style) {
+  const pat = [[1,1,0],[0,1,1],[1,0,1]]; let d = "";
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) if (pat[r][c]) {
+    if (style === "standard") d += rr(c, r, 1, 1, 0);
+    else if (style === "offset") d += rr(c + 0.12, r + 0.12, 0.76, 0.76, 0);
+    else d += rr(c + 0.08, r + 0.08, 0.84, 0.84, 0.42);
+  }
+  return `<svg viewBox="-0.2 -0.2 3.4 3.4" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
+}
+for (const [v, name, desc] of STYLE_INFO) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "style-card"; b.dataset.v = v;
+  b.innerHTML = styleThumb(v) + `<b>${name}</b><span>${desc}</span>`;
+  b.addEventListener("click", () => {
+    S.style = v;
+    if (v === "circles") { S.eyeOuter = "rounded"; S.eyeInner = "rounded"; }
+    else { S.eyeOuter = "square"; S.eyeInner = "square"; }
+    syncSegments(); render();
+  });
+  $("styleCards").appendChild(b);
+}
+segs.push([$("styleCards"), () => S.style]);
+
+segment("eyeMode", [["solid", "Solid shapes"], ["separate", "Separate modules"]], () => S.eyeMode, (v) => S.eyeMode = v);
+segment("eyeOuter", [["square", "Square"], ["rounded", "Rounded"], ["circle", "Circle"]], () => S.eyeOuter, (v) => S.eyeOuter = v);
+segment("eyeInner", [["square", "Square"], ["rounded", "Rounded"], ["circle", "Circle"]], () => S.eyeInner, (v) => S.eyeInner = v);
+segment("ecl", Object.keys(ECC).map((l) => [l, l, "~" + ECC[l].pct + "%"]), () => S.ecl, (v) => S.ecl = v);
+segment("logoShape", [["square", "Square"], ["circle", "Circle"]], () => S.logoShape, (v) => S.logoShape = v);
+segment("frame", [["none", "None"], ["border", "Border"], ["banner", "Border + label"], ["caption", "Caption only"]], () => S.frame, (v) => {
+  S.frame = v;
+  if (v === "caption" && S.capColor.toLowerCase() === S.bg.toLowerCase()) S.capColor = S.fg;
+  if (v === "banner" && S.capColor.toLowerCase() === S.frameColor.toLowerCase()) S.capColor = S.bg;
+  syncColorInputs();
+});
+segment("capPos", [["bottom", "Below"], ["top", "Above"]], () => S.capPos, (v) => S.capPos = v);
+segment("unit", [["mm", "mm"], ["in", "in"], ["px", "px"]], () => S.unit, (v) => {
+  const toMm = { mm: 1, in: 25.4, px: 25.4 / 96 };
+  const mm = S.size * toMm[S.unit];
+  S.unit = v;
+  S.size = v === "px" ? Math.round(mm / toMm.px) : +(mm / toMm[v]).toFixed(v === "in" ? 2 : 1);
+  $("size").value = S.size;
+});
+
+// min version
+{
+  const sel = $("minVersion");
+  const o0 = document.createElement("option"); o0.value = "0"; o0.textContent = "Auto (smallest that fits)"; sel.appendChild(o0);
+  for (let v = 1; v <= 40; v++) { const o = document.createElement("option"); o.value = v; o.textContent = `Version ${v} (${17 + 4 * v}×${17 + 4 * v})`; sel.appendChild(o); }
+  sel.value = String(S.minVersion);
+  sel.addEventListener("change", () => { S.minVersion = +sel.value; render(); });
+}
+
+// simple bound inputs
+function bindRange(id, key, fmt) {
+  const el = $(id), out = $(id + "Out");
+  el.value = S[key];
+  el.addEventListener("input", () => { S[key] = +el.value; render(); });
+  return () => { el.value = S[key]; if (out) out.textContent = fmt(S[key]); };
+}
+const rangeSyncs = [
+  bindRange("moduleScale", "moduleScale", (v) => v + "%"),
+  bindRange("logoPad", "logoPad", (v) => v.toFixed(1) + " mod"),
+  bindRange("capSize", "capSize", (v) => v.toFixed(1) + " mod"),
+  bindRange("frameT", "frameT", (v) => v.toFixed(2) + " mod"),
+  bindRange("frameR", "frameR", (v) => v.toFixed(2) + " mod"),
+  bindRange("quiet", "quiet", (v) => v + " mod")
+];
+$("caption").value = S.caption;
+$("caption").addEventListener("input", (e) => { S.caption = e.target.value; render(); });
+$("capFont").value = S.capFont;
+$("capFont").addEventListener("change", (e) => { S.capFont = e.target.value; render(); });
+$("size").value = S.size;
+$("size").addEventListener("input", (e) => { const v = parseFloat(e.target.value); if (v > 0) { S.size = v; render(); } });
+$("dpi").value = S.dpi;
+$("dpi").addEventListener("input", (e) => { const v = parseInt(e.target.value, 10); if (v >= 72) { S.dpi = Math.min(1200, v); render(); } });
+
+// colors
+const HEX = /^#[0-9a-f]{6}$/i;
+function bindColor(key) {
+  const pick = $(key), txt = $(key + "Text");
+  pick.addEventListener("input", () => { S[key] = pick.value; txt.value = pick.value; render(); });
+  txt.addEventListener("input", () => { let v = txt.value.trim(); if (!v.startsWith("#")) v = "#" + v; if (HEX.test(v)) { S[key] = v.toLowerCase(); pick.value = S[key]; render(); } });
+}
+["fg", "bg", "eye", "frameColor", "capColor"].forEach(bindColor);
+function syncColorInputs() { for (const key of ["fg", "bg", "eye", "frameColor", "capColor"]) { $(key).value = S[key]; if (document.activeElement !== $(key + "Text")) $(key + "Text").value = S[key]; } }
+$("transparent").checked = S.transparent;
+$("transparent").addEventListener("change", (e) => { S.transparent = e.target.checked; render(); });
+$("eyeSame").checked = S.eyeSame;
+$("eyeSame").addEventListener("change", (e) => { S.eyeSame = e.target.checked; render(); });
+
+// logo
+function loadLogoFile(file) {
+  if (!file || !/^image\//.test(file.type)) { setStatus("That file isn't an image. Use PNG, JPG or SVG."); return; }
+  if (file.size > 4 * 1024 * 1024) { setStatus("That image is over 4 MB. Use a smaller file."); return; }
+  const fr = new FileReader();
+  fr.onload = () => { S.logo = fr.result; if (!S.logoFrac) S.logoFrac = 0.3; render(); };
+  fr.readAsDataURL(file);
+}
+$("logoFile").addEventListener("change", (e) => { loadLogoFile(e.target.files[0]); e.target.value = ""; });
+$("logoSample").addEventListener("click", () => { S.logo = SAMPLE_LOGO; if (!S.logoFrac) S.logoFrac = 0.3; render(); });
+$("logoRemove").addEventListener("click", () => { S.logo = null; render(); });
+const drop = $("logoDrop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("drag"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("drag"); loadLogoFile(e.dataTransfer.files[0]); });
+$("logoK").addEventListener("input", (e) => { S.logoFrac = +e.target.value / (current ? current.n : 33); render(); });
+
+/* ---------- color math ---------- */
+function lum(hex) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+const contrast = (a, b) => { const la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+
+/* ---------- render ---------- */
+let current = null;
+function render() {
+  syncSegments();
+  rangeSyncs.forEach((f) => f());
+  syncColorInputs();
+  persist();
+
+  const payload = buildPayload();
+  $("payload").textContent = payload || "Fill in the fields above to generate a code.";
+  $("styleHint").textContent = STYLE_INFO.find((x) => x[0] === S.style)[1];
+  $("eccHint").textContent = S.ecl + " · ~" + ECC[S.ecl].pct + "% recovery";
+
+  // style-dependent controls
+  const cuttable = S.style !== "standard";
+  $("scaleField").hidden = !cuttable;
+  $("eyeModeField").hidden = !cuttable;
+  $("eyeOuterField").hidden = eyeMode() === "separate";
+  $("scaleNote").hidden = !(cuttable && S.moduleScale < 75);
+  $("eyeModeNote").textContent = eyeMode() === "separate"
+    ? "The outer ring is built from separate modules, so the light material inside stays attached when cut. The 3×3 center stays one piece; it's already an island, and scanners need it solid to find the code."
+    : "Solid rings can't be laser cut: the center of each ring falls out.";
+  // frame controls
+  $("frameControls").hidden = S.frame === "none";
+  $("borderRow").hidden = !(S.frame === "border" || S.frame === "banner");
+  $("frameColorField").hidden = !(S.frame === "border" || S.frame === "banner");
+  const capOn = S.frame === "banner" || S.frame === "caption";
+  $("captionRow").hidden = !capOn; $("captionRow2").hidden = !capOn; $("capColorField").hidden = !capOn;
+  $("frameHint").textContent = { none: "None", border: "Border", banner: "Border + label", caption: "Caption" }[S.frame];
+  $("dpiField").hidden = S.unit === "px";
+  $("eye").disabled = $("eyeText").disabled = S.eyeSame;
+
+  // contrast
+  const warns = [];
+  const bgRef = S.transparent ? "#ffffff" : S.bg;
+  const cr = contrast(S.fg, bgRef);
+  if (lum(S.fg) > lum(bgRef)) warns.push("Light modules on a dark background are inverted. Many scanner apps can't read inverted codes.");
+  else if (cr < 4) warns.push(`Contrast is only ${cr.toFixed(1)}:1. Aim for at least 4:1 so phones can read it in poor light.`);
+  if (!S.eyeSame && contrast(S.eye, bgRef) < 3) warns.push("The corner eye color is too close to the background. Scanners locate the code by its eyes.");
+  if (S.transparent) warns.push("Transparent background: make sure the surface behind the code is light and plain.");
+  $("contrastWarn").hidden = !warns.length; $("contrastWarn").textContent = warns.join(" ");
+
+  const holder = $("qrHolder");
+  holder.classList.toggle("transparent", S.transparent);
+  current = null;
+  if (!payload) {
+    holder.innerHTML = `<p class="empty">Fill in the ${TYPES[S.type].label.toLowerCase()} fields to see your code.</p>`;
+    updateMeta(null); return;
+  }
+  let Q;
+  try { Q = makeQR(payload, S.ecl, S.minVersion); }
+  catch (e) {
+    holder.innerHTML = `<p class="empty">Too much data for a QR code at level ${S.ecl}. Shorten the content or lower the error correction.</p>`;
+    updateMeta(null); return;
+  }
+  // logo sizing
+  const kmax = logoMaxK(Q.n, Q.v, S.ecl, S.logoShape);
+  Q.kmax = kmax;
+  if (S.logo && kmax >= 3) {
+    let k = Math.round((S.logoFrac * Q.n - 1) / 2) * 2 + 1;
+    Q.logoK = Math.max(3, Math.min(kmax, k));
+  } else Q.logoK = 0;
+  current = Q;
+
+  const { svg } = buildSVG(Q, false);
+  holder.innerHTML = svg;
+  updateMeta(Q);
+}
+
+function physical() {
+  const toMm = { mm: 1, in: 25.4, px: 25.4 / 96 };
+  return S.size * toMm[S.unit];
+}
+function pngPixels() {
+  if (S.unit === "px") return Math.round(S.size);
+  return Math.round(S.size / (S.unit === "mm" ? 25.4 : 1) * S.dpi);
+}
+function updateMeta(Q) {
+  const specs = $("specs");
+  const exp = [$("dlSvg"), $("dlPng"), $("copySvg")];
+  exp.forEach((b) => b.disabled = !Q);
+  // logo UI
+  $("logoThumb").style.backgroundImage = S.logo ? `url("${S.logo.replace(/"/g, "%22")}")` : "none";
+  $("logoRemove").disabled = !S.logo;
+  $("logoControls").hidden = !S.logo;
+  $("logoHint").textContent = S.logo ? (Q && Q.logoK ? `${Q.logoK}×${Q.logoK} modules` : "No room") : "None";
+  if (!Q) { specs.innerHTML = ""; $("laserPill").hidden = true; $("laserIssues").innerHTML = ""; $("ruler").textContent = ""; $("sizeHint").textContent = ""; return; }
+  $("laserPill").hidden = false;
+
+  if (S.logo) {
+    const slider = $("logoK");
+    if (Q.kmax >= 3) {
+      slider.disabled = false; slider.min = 3; slider.max = Q.kmax; slider.value = Q.logoK;
+      const pct = Math.round(Q.logoK / Q.n * 100), maxPct = Math.round(Q.kmax / Q.n * 100);
+      $("logoKOut").textContent = pct + "% wide";
+      const dmg = logoDamage(Q.n, Q.v, Q.logoK, S.logoShape), total = Math.floor(functionMask(Q.v).dataModules / 8);
+      $("logoLimit").textContent = `Covers ${Q.logoK}×${Q.logoK} modules, about ${Math.ceil(dmg)} of ${total} codewords. The largest safe size at level ${S.ecl} is ${Q.kmax}×${Q.kmax} modules (${maxPct}% wide).` +
+        (S.ecl !== "H" ? " Switch to H for a bigger logo." : "");
+    } else {
+      slider.disabled = true; slider.min = 3; slider.max = 3; slider.value = 3;
+      $("logoKOut").textContent = "—";
+      $("logoLimit").textContent = `Level ${S.ecl} can't spare enough codewords for a logo at this version. Switch to Q or H, or raise the minimum version.`;
+    }
+  }
+
+  const L = layout(Q.n);
+  const widthMm = physical(), modMm = widthMm / L.W;
+  const modTxt = S.unit === "px" ? (S.size / L.W).toFixed(1) + " px" : (S.unit === "in" ? (modMm / 25.4).toFixed(3) + " in" : modMm.toFixed(2) + " mm");
+  const sizeTxt = S.unit === "px" ? `${Math.round(S.size)} × ${Math.round(S.size * L.H / L.W)} px` :
+    `${fx(S.size)} × ${fx(S.size * L.H / L.W)} ${S.unit}`;
+  const rows = [
+    ["Version", `${Q.v} · ${Q.n}×${Q.n}`],
+    ["Error correction", `${S.ecl} · ~${ECC[S.ecl].pct}%`],
+    ["Output size", sizeTxt],
+    ["Module size", modTxt],
+    ["PNG", `${pngPixels()} px wide`],
+    ["Data", `${new TextEncoder().encode(buildPayload()).length} bytes`]
+  ];
+  specs.innerHTML = "";
+  for (const [k, v] of rows) { const d = document.createElement("div"); const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; d.append(dt, dd); specs.appendChild(d); }
+  $("sizeHint").textContent = sizeTxt;
+  $("ruler").textContent = `grid 10 mm · module ${modTxt}`;
+
+  // laser readiness
+  const issues = [];
+  if (S.style === "standard") issues.push("Standard modules touch and merge, so enclosed light areas fall out. Use Offset or Circles.");
+  else {
+    if (S.moduleScale >= 98) issues.push("At 100% module size neighbouring modules touch. Lower it to leave material between them.");
+    if (eyeMode() === "solid") issues.push("Solid corner rings drop their centers. Switch corner eyes to Separate modules.");
+  }
+  if (S.frame === "border" || S.frame === "banner") issues.push("The border encloses the code, so the whole middle would fall out. Use Caption only or no frame.");
+  if (S.logo && Q.logoK) issues.push("The logo is a picture. Trace it as vector shapes in your laser software before cutting.");
+  if (S.unit !== "px" && modMm < 0.5) issues.push(`Modules are ${modMm.toFixed(2)} mm. Lasers lose about 0.1–0.2 mm to kerf, so make the code larger.`);
+  const pill = $("laserPill"), list = $("laserIssues");
+  const blocking = issues.filter((x) => !/^The logo/.test(x) && !/^Modules are/.test(x));
+  pill.className = "pill " + (blocking.length ? "bad" : issues.length ? "warn" : "ok");
+  pill.textContent = blocking.length ? "Not laser-cuttable" : issues.length ? "Laser-cuttable with notes" : "Laser-cut ready";
+  list.innerHTML = "";
+  (issues.length ? issues : ["Every dark shape is a separate island with material around it."]).forEach((t) => { const li = document.createElement("li"); li.textContent = t; list.appendChild(li); });
+}
+
+/* ---------- export ---------- */
+let downloads = null, inViewer = false;
+if (window.claude && typeof window.claude.use === "function") {
+  inViewer = true;
+  window.claude.use("downloads").then((ns) => { downloads = ns; }).catch(() => {});
+}
+function setStatus(t) { $("status").textContent = t; }
+function fileBase() {
+  const t = S.type, f = S.fields[t] || {};
+  let name = ({ url: f.url, wifi: f.ssid, vcard: [f.first, f.last].join("-"), event: f.title, text: "text" })[t] || t;
+  name = String(name || t).replace(/^https?:\/\//, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 40).toLowerCase();
+  return "qr-" + (name || t) + "-" + S.style;
+}
+async function saveFile(filename, data) {
+  if (downloads) {
+    try { await downloads.save({ filename, data }); setStatus("Saved " + filename + "."); }
+    catch (e) {
+      const code = e && e.code;
+      if (code === "declined") setStatus("Download cancelled.");
+      else if (code === "rate_limited") setStatus("A download prompt is already open. Try again in a moment.");
+      else setStatus("Downloads aren't available here. Use Copy SVG code instead.");
+    }
+    return;
+  }
+  if (inViewer) { setStatus("Downloads aren't available in this view. Use Copy SVG code, or open the page in a browser."); return; }
+  const blob = data instanceof Blob ? data : new Blob([data], { type: "image/svg+xml" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  setStatus("Saved " + filename + ".");
+}
+function exportSVG() { return '<?xml version="1.0" encoding="UTF-8"?>\n' + buildSVG(current, true).svg; }
+$("dlSvg").addEventListener("click", () => { if (current) saveFile(fileBase() + ".svg", exportSVG()); });
+$("copySvg").addEventListener("click", () => {
+  if (!current) return;
+  const text = exportSVG();
+  navigator.clipboard.writeText(text).then(() => setStatus("SVG code copied."), () => {
+    $("payload").textContent = text; setStatus("Couldn't copy automatically. The SVG code is shown under Encoded data; select and copy it.");
+  });
+});
+$("dlPng").addEventListener("click", () => {
+  if (!current) return;
+  const { svg, L } = buildSVG(current, false);
+  const w = Math.min(10000, pngPixels()), h = Math.round(w * L.H / L.W);
+  const img = new Image();
+  img.onload = () => {
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const ctx = cv.getContext("2d"); ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0, w, h);
+    cv.toBlob((blob) => { if (blob) saveFile(fileBase() + ".png", blob); else setStatus("Couldn't create the PNG. Try a smaller size."); }, "image/png");
+  };
+  img.onerror = () => setStatus("Couldn't create the PNG. Try a different logo image.");
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace("<svg ", `<svg width="${w}" height="${h}" `).replace(/ width="[\d.]+" height="[\d.]+">/, ">"));
+});
+
+// expose for testing
+window.__qr = { get state() { return S; }, get current() { return current; }, buildSVG, buildPayload, render, logoMaxK, logoDamage };
+
+buildFields();
+render();
+})();
+</script>
