@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Scan Test Matrix</title>
+<style>
+  body { font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 20px; color: #111; background: #fff; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p { max-width: 75ch; color: #444; }
+  button { font: inherit; padding: 6px 10px; margin: 0 6px 6px 0; cursor: pointer; }
+  #log { white-space: pre-wrap; font: 12px/1.4 ui-monospace, Consolas, monospace; background: #f4f4f4; padding: 10px; max-height: 70vh; overflow: auto; }
+  iframe { position: absolute; left: -10000px; top: 0; width: 1200px; height: 900px; border: 0; }
+</style>
+</head>
+<body>
+<h1>QR scan test matrix</h1>
+<p>Renders codes with <code>qr-generator.html</code>, degrades each one the way a phone camera would (fewer pixels per module, blur, noise, dim light, tilt) and decodes it with two independent decoders, jsQR and ZXing. A step passes when either decoder returns exactly the encoded text.</p>
+<p>Score <b>t</b> runs from 0 (clean, sharp render at 8 px per module) to 1 (2.5 px per module, heavy blur, noise, dim light and an 8° tilt). It is the highest severity a design survives before failing twice in a row; −1 means even a clean render failed. Compare designs against the plain black-on-white baseline of the same length. In each row, B means both decoders read it, j only jsQR, z only ZXing, and - neither.</p>
+<p>Serve the project folder over http (for example <code>python -m http.server</code>) and open <code>tests/scan-matrix.html</code>. Results are logged below and kept in <code>window.RESULTS</code>. Larger suites take several minutes.</p>
+<details>
+  <summary>What the suites found (November 2026), and where it is used in the generator</summary>
+  <ul>
+    <li><b>styles</b>, <b>dense</b>: the module size a code needs grows with its density, and circles need about 10% more than squares. Up to version 9, 65–75% is fine. At version 12, squares need 80% and circles 90%; at version 20, 90%; from version 25, 95%. Below 65% codes failed even clean renders. → <code>SCAN.minScale</code>, slider minimum 65%.</li>
+    <li><b>eyes</b>: eye frame and center shapes made no measurable difference.</li>
+    <li><b>logo</b>, <b>logoLoad</b>: the old codeword estimate let large logos overload one Reed–Solomon block (worst block at 117–133% on dense level H codes), and those failed. Logos up to 100% of the worst block's capacity decode; above about 105% they fail. → exact per-block load, <code>logoLoad()</code>.</li>
+    <li><b>glare</b>: white blots like glare spots. Compared with no logo, a logo at 50% load kept 75–95% of the damage tolerance, 70–80% load kept 45–75%, 100% load kept 18–30% on small codes. → <code>LOGO_MAX_LOAD</code> 0.8, <code>LOGO_REC_LOAD</code> 0.5.</li>
+    <li>Ring or nested-square logos about the size of a corner eye cut robustness in half; plain, lettered and star-shaped logos did not. → logo shape check.</li>
+    <li><b>colors</b>: full squares read down to about 2.5:1 contrast and fail at 2:1; circles at 85% fail at 2.5:1. Hue doesn't matter beyond contrast. Inverted codes always fail without inversion support. → <code>SCAN.contrastFull</code>, <code>SCAN.contrastGapped</code>.</li>
+    <li><b>quiet</b>, <b>frames</b>: no margin fails on dark or busy surroundings, and a border touching the code always fails; one module fixes both. Captions never hurt.</li>
+    <li><b>resolution</b>: PNGs need about 3 px per module for full squares and 4–5 for gapped styles.</li>
+    <li><b>content</b>: UTF-8 text and every content type decode exactly; byte capacity matches the standard at all levels.</li>
+    <li><b>validate</b>: the generator's own verdict against measured results; nothing it calls fine failed, and nothing it calls likely to fail scanned well.</li>
+  </ul>
+</details>
+<div id="buttons"></div>
+<pre id="log"></pre>
+<iframe id="gen" title="Generator under test"></iframe>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script>
+"use strict";
+const logEl = document.getElementById("log");
+const log = (s) => { logEl.textContent += s + "\n"; };
+
+let G = null;
+const ready = new Promise((resolve) => {
+  const f = document.getElementById("gen");
+  f.addEventListener("load", () => { G = f.contentWindow.__qr; resolve(); });
+  // a fresh copy every time, so a cached generator never skews results
+  f.src = "../qr-generator.html?test&t=" + Date.now();
+});
+
+/* ---------- utilities ---------- */
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gaussian(r) { return () => { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }; }
+const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+
+function relLum(hex) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function contrastRatio(a, b) { const x = relLum(a), y = relLum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function grayForRatio(ratio) {
+  const L = 1.05 / ratio - 0.05;
+  const c = L <= 0.0031308 ? 12.92 * L : 1.055 * Math.pow(L, 1 / 2.4) - 0.055;
+  const h = Math.round(Math.max(0, Math.min(1, c)) * 255).toString(16).padStart(2, "0");
+  return "#" + h + h + h;
+}
+function textOfLength(len, seed) {
+  const r = mulberry32(seed || 1), ch = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let s = len >= 24 ? "https://example.com/" : "T";
+  while (s.length < len) s += ch[Math.floor(r() * ch.length)];
+  return s.slice(0, len);
+}
+
+/* ---------- generator control ---------- */
+const BASE = {
+  type: "text", style: "squares", moduleScale: 100, moduleRound: 30, eyeMode: "solid", eyeOuter: "square", eyeInner: "square",
+  ecl: "M", minVersion: 0, logo: null, logoFrac: 0.3, logoPad: 0.6, logoShape: "square",
+  fg: "#000000", bg: "#ffffff", transparent: false, eyeSame: true, eye: "#000000",
+  frame: "none", caption: "SCAN ME", capPos: "bottom", capSize: 2.6, capFont: "grotesk", frameColor: "#000000", capColor: "#ffffff", frameT: 1, frameR: 1.5,
+  size: 50, unit: "mm", dpi: 300, quiet: 4
+};
+const STYLES = {
+  "squares 100%": { style: "squares", moduleScale: 100 },
+  "squares 85%": { style: "squares", moduleScale: 85, eyeMode: "separate" },
+  "squares 70%": { style: "squares", moduleScale: 70, eyeMode: "separate" },
+  "rounded 85%": { style: "rounded", moduleScale: 85, eyeMode: "separate", eyeOuter: "rounded", eyeInner: "rounded" },
+  "circles 85%": { style: "circles", moduleScale: 85, eyeMode: "separate", eyeOuter: "rounded", eyeInner: "rounded" },
+  "circles 75%": { style: "circles", moduleScale: 75, eyeMode: "separate", eyeOuter: "rounded", eyeInner: "rounded" }
+};
+const LOGO = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>' +
+  '<circle cx="50" cy="50" r="27" fill="none" stroke="#fff" stroke-width="11"/></svg>');
+
+function setup(payload, s) {
+  const S = G.state;
+  Object.assign(S, JSON.parse(JSON.stringify(BASE)), s || {});
+  S.type = "text"; S.fields.text = { text: payload };
+  G.render();
+  return G.current;
+}
+function setupType(type, fields, s) {
+  const S = G.state;
+  Object.assign(S, JSON.parse(JSON.stringify(BASE)), s || {});
+  S.type = type; S.fields[type] = Object.assign({}, fields);
+  G.render();
+  return { Q: G.current, payload: G.buildPayload() };
+}
+
+/* ---------- camera simulation ---------- */
+// A condition is: pixels per module, gaussian blur (in modules), sensor noise (sigma, 0-255),
+// lighting range (lo..hi) that compresses contrast, and tilt in degrees. See severity() below.
+// Uses the load event rather than img.decode(): decode() can stall while the page is in a background tab.
+function svgImage(svg) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("SVG failed to load"));
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+}
+function paintSurround(x, W, H, kind, pxm) {
+  if (kind === "noise") {
+    const r = mulberry32(99), b = Math.max(2, Math.round(pxm * 0.8));
+    for (let yy = 0; yy < H; yy += b) for (let xx = 0; xx < W; xx += b) {
+      const g = Math.floor(r() * 256); x.fillStyle = `rgb(${g},${g},${g})`; x.fillRect(xx, yy, b, b);
+    }
+  } else { x.fillStyle = kind; x.fillRect(0, 0, W, H); }
+}
+function degrade(img, L, cond, env) {
+  const pxm = cond.pxm, rad = Math.abs(cond.rot || 0) * Math.PI / 180;
+  // leave enough room around the code that a tilted code never gets clipped
+  const tiltRoom = (Math.max(L.W, L.H) * (Math.cos(rad) + Math.sin(rad)) - Math.max(L.W, L.H)) / 2;
+  const m = (env.margin != null ? env.margin : 3) + tiltRoom;
+  const cw = L.W * pxm, ch = L.H * pxm;
+  const W = Math.ceil(cw + 2 * m * pxm), H = Math.ceil(ch + 2 * m * pxm);
+  const c1 = mk(W, H), x1 = c1.getContext("2d");
+  paintSurround(x1, W, H, env.surround || "#ffffff", pxm);
+  x1.save(); x1.translate(W / 2, H / 2); x1.rotate((cond.rot || 0) * Math.PI / 180);
+  x1.drawImage(img, -cw / 2, -ch / 2, cw, ch); x1.restore();
+  let c = c1;
+  if (cond.blur) {
+    const c2 = mk(W, H), x2 = c2.getContext("2d");
+    x2.drawImage(c1, 0, 0);
+    x2.filter = `blur(${(cond.blur * pxm).toFixed(2)}px)`;
+    x2.drawImage(c1, 0, 0);
+    c = c2;
+  }
+  const x = c.getContext("2d"), d = x.getImageData(0, 0, W, H), a = d.data;
+  const lo = cond.lo || 0, hi = cond.hi != null ? cond.hi : 255, k = (hi - lo) / 255;
+  const g = gaussian(mulberry32(12345)), sig = cond.noise || 0;
+  for (let i = 0; i < a.length; i += 4) {
+    const nz = sig ? g() * sig : 0;
+    a[i] = clamp(lo + a[i] * k + nz); a[i + 1] = clamp(lo + a[i + 1] * k + nz); a[i + 2] = clamp(lo + a[i + 2] * k + nz); a[i + 3] = 255;
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+const HINTS = new Map([[ZXing.DecodeHintType.TRY_HARDER, true]]);
+function decode(cv, expect, invert) {
+  const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height);
+  const jr = jsQR(d.data, cv.width, cv.height, { inversionAttempts: invert ? "attemptBoth" : "dontInvert" });
+  const j = !!jr && jr.data === expect;
+  const tryZ = (src) => { try { return new ZXing.QRCodeReader().decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(src)), HINTS).getText(); } catch (e) { return null; } };
+  const src = new ZXing.HTMLCanvasElementLuminanceSource(cv);
+  let zt = tryZ(src);
+  if (zt !== expect && invert) zt = tryZ(src.invert());
+  return { j, z: zt === expect, jText: jr ? jr.data : null, zText: zt };
+}
+// Severity scale: t = 0 is a clean, sharp render; t = 1 is a small, blurry, noisy, dim, tilted photo.
+// All factors ramp together.
+function severity(t) {
+  return { pxm: 8 - 5.5 * t, blur: 0.45 * t, noise: 24 * t, lo: 70 * t, hi: 255 - 70 * t, rot: 8 * t };
+}
+const STEPS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
+// Walks up the severity scale and stops after two failures in a row.
+// t = the highest severity passed before that (-1 when even a clean render fails).
+async function severityScore(svg, L, expect, env) {
+  env = env || {};
+  const img = await svgImage(svg);
+  let last = -1, misses = 0, js = 0, zs = 0;
+  const row = [];
+  for (const t of STEPS) {
+    const r = decode(degrade(img, L, severity(t), env), expect, env.invert);
+    const ok = r.j || r.z;
+    row.push(r.j && r.z ? "B" : r.j ? "j" : r.z ? "z" : "-");
+    if (r.j) js++; if (r.z) zs++;
+    if (ok) { last = t; misses = 0; } else if (++misses >= 2) break;
+  }
+  return { t: last, row: row.join(""), js, zs };
+}
+async function caseScore(payload, s, env) {
+  const Q = setup(payload, s);
+  if (!Q) return { error: "no code" };
+  const { svg, L } = G.buildSVG(Q, false);
+  return Object.assign({ v: Q.v, n: Q.n }, await severityScore(svg, L, payload, env));
+}
+// share of the worst-hit error-correction block that a logo of k modules uses
+const ecUsage = (Q, k, shape, ecl) => (k ? G.logoLoad(Q.n, Q.v, k, shape, ecl) : 0);
+
+/* ---------- suites ---------- */
+const SUITES = {
+  async calibrate(out) {
+    for (const len of [14, 40, 100, 280, 650, 1300, 2300]) for (const ecl of ["L", "M", "H"]) {
+      const p = textOfLength(len, len);
+      out.push(Object.assign({ label: `baseline ${len}ch ${ecl}`, len, ecl }, await caseScore(p, { ecl })));
+    }
+  },
+
+  async styles(out) {
+    for (const len of [20, 100, 280]) for (const style of ["squares", "rounded", "circles"]) for (const sc of [60, 65, 70, 75, 80, 85, 90, 95, 100]) for (const em of ["solid", "separate"]) {
+      const eye = style === "squares" ? "square" : "rounded";
+      const r = await caseScore(textOfLength(len, len), { style, moduleScale: sc, eyeMode: em, eyeOuter: eye, eyeInner: eye });
+      out.push(Object.assign({ label: `${style} ${sc}% ${em}`, len, style, sc, em }, r));
+    }
+    for (const round of [10, 45]) for (const sc of [70, 80, 90, 100]) {
+      const r = await caseScore(textOfLength(100, 100), { style: "rounded", moduleRound: round, moduleScale: sc, eyeMode: "separate", eyeOuter: "rounded", eyeInner: "rounded" });
+      out.push(Object.assign({ label: `rounded r${round} ${sc}%`, len: 100, style: "rounded", sc, round }, r));
+    }
+  },
+
+  async eyes(out) {
+    const p = textOfLength(100, 5);
+    for (const style of ["squares", "circles"]) for (const sc of [70, 85, 100]) {
+      for (const outer of ["square", "rounded", "circle"]) for (const inner of ["square", "rounded", "circle"]) {
+        const r = await caseScore(p, { style, moduleScale: sc, eyeMode: "solid", eyeOuter: outer, eyeInner: inner });
+        out.push(Object.assign({ label: `${style} ${sc}% solid ${outer}/${inner}`, style, sc, outer, inner, em: "solid" }, r));
+      }
+      for (const inner of ["square", "rounded", "circle"]) {
+        const r = await caseScore(p, { style, moduleScale: sc, eyeMode: "separate", eyeInner: inner });
+        out.push(Object.assign({ label: `${style} ${sc}% separate /${inner}`, style, sc, inner, em: "separate" }, r));
+      }
+    }
+  },
+
+  async logo(out) {
+    const variants = [
+      { name: "squares 100%, square logo", shape: "square", s: {} },
+      { name: "squares 100%, circle logo", shape: "circle", s: {} },
+      { name: "circles 85% separate, square logo", shape: "square", s: STYLES["circles 85%"] }
+    ];
+    for (const len of [20, 60, 120, 210, 400, 800]) for (const ecl of ["L", "M", "Q", "H"]) {
+      const p = textOfLength(len, len + 7);
+      for (const vr of variants) {
+        const base = await caseScore(p, Object.assign({ ecl }, vr.s));
+        out.push(Object.assign({ label: `${vr.name} no logo`, variant: vr.name, len, ecl, k: 0, use: 0 }, base));
+        const Q = setup(p, Object.assign({ ecl, logo: LOGO, logoFrac: 1, logoShape: vr.shape }, vr.s));
+        const kmax = Q.kmax, ks = kmax >= 3 ? [kmax - 4, kmax - 2, kmax, kmax + 2, kmax + 4, kmax + 6] : [3, 5, 7];
+        for (const k of ks) {
+          if (k < 3 || k > Q.n - 18) continue;
+          Q.logoK = k;
+          const { svg, L } = G.buildSVG(Q, false);
+          const r = await severityScore(svg, L, p);
+          out.push(Object.assign({ label: `${vr.name} k${k}`, variant: vr.name, len, ecl, v: Q.v, n: Q.n, k, kmax, dk: k - kmax, use: ecUsage(Q, k, vr.shape, ecl), pctW: k / Q.n }, r));
+        }
+      }
+    }
+  },
+
+  // Logo size measured by the exact load on the worst Reed-Solomon block (1.0 = that block is at its limit).
+  async logoLoad(out) {
+    const plain = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/></svg>');
+    const variants = [{ name: "squares 100%", s: {} }, { name: "circles 85%", s: STYLES["circles 85%"], maxLen: 120 }];
+    for (const len of [20, 60, 120, 210, 400]) for (const ecl of ["L", "M", "Q", "H"]) for (const vr of variants) {
+      if (vr.maxLen && len > vr.maxLen) continue;
+      const p = textOfLength(len, len + 7);
+      const base = await caseScore(p, Object.assign({ ecl }, vr.s));
+      out.push(Object.assign({ label: `${vr.name} ${len}ch ${ecl} no logo`, variant: vr.name, len, ecl, k: 0, load: 0 }, base));
+      const Q = setup(p, Object.assign({ ecl, logo: plain, logoFrac: 1 }, vr.s));
+      const loads = [];
+      for (let k = 3; k <= Q.n - 18; k += 2) { const ld = G.logoLoad(Q.n, Q.v, k, "square", ecl); loads.push([k, ld]); if (ld > 1.15) break; }
+      const picked = new Set();
+      for (const target of [0.3, 0.5, 0.65, 0.8, 0.9, 1.0, 1.1]) {
+        let best = null; for (const [k, ld] of loads) if (ld <= target) best = k;
+        if (best) picked.add(best);
+      }
+      for (const k of picked) {
+        Q.logoK = k;
+        const { svg, L } = G.buildSVG(Q, false);
+        const r = await severityScore(svg, L, p);
+        out.push(Object.assign({ label: `${vr.name} ${len}ch ${ecl} k${k}`, variant: vr.name, len, ecl, v: Q.v, n: Q.n, k, load: G.logoLoad(Q.n, Q.v, k, "square", ecl), base: base.t }, r));
+      }
+    }
+  },
+
+  async colors(out) {
+    const p = textOfLength(100, 3);
+    const pairs = [];
+    for (const ratio of [21, 10, 7, 5, 4, 3.5, 3, 2.5, 2, 1.6]) pairs.push({ label: `gray ${ratio}:1`, fg: grayForRatio(ratio), bg: "#ffffff" });
+    pairs.push(
+      { label: "red on white", fg: "#d40000", bg: "#ffffff" },
+      { label: "orange on white", fg: "#ff8c00", bg: "#ffffff" },
+      { label: "yellow on white", fg: "#ffcc00", bg: "#ffffff" },
+      { label: "light blue on white", fg: "#5aa9ff", bg: "#ffffff" },
+      { label: "teal on white", fg: "#1d6b57", bg: "#ffffff" },
+      { label: "navy on white", fg: "#0b1f4d", bg: "#ffffff" },
+      { label: "black on yellow", fg: "#000000", bg: "#ffd84d" },
+      { label: "black on light gray", fg: "#000000", bg: "#c8c8c8" },
+      { label: "black on mid gray", fg: "#000000", bg: "#8c8c8c" },
+      { label: "navy on light blue", fg: "#0b1f4d", bg: "#a8cfff" },
+      { label: "red on green", fg: "#cc0000", bg: "#33aa33" },
+      { label: "dark gray on mid gray", fg: "#333333", bg: "#999999" },
+      { label: "white on black, no inversion", fg: "#ffffff", bg: "#000000" },
+      { label: "white on black, inversion", fg: "#ffffff", bg: "#000000", invert: true },
+      { label: "yellow on navy, no inversion", fg: "#ffd84d", bg: "#0b1f4d" },
+      { label: "yellow on navy, inversion", fg: "#ffd84d", bg: "#0b1f4d", invert: true }
+    );
+    for (const sname of ["squares 100%", "circles 85%"]) {
+      for (const pr of pairs) {
+        const r = await caseScore(p, Object.assign({ fg: pr.fg, bg: pr.bg }, STYLES[sname]), { invert: pr.invert });
+        out.push(Object.assign({ group: "pair", label: `${sname}: ${pr.label}`, style: sname, fg: pr.fg, bg: pr.bg, contrast: contrastRatio(pr.fg, pr.bg), invert: !!pr.invert }, r));
+      }
+      for (const eye of ["#1d6b57", "#d40000", "#5aa9ff", "#ff8c00", "#ffcc00", "#c8c8c8"]) {
+        const r = await caseScore(p, Object.assign({ eyeSame: false, eye }, STYLES[sname]));
+        out.push(Object.assign({ group: "eye", label: `${sname}: eyes ${eye}`, style: sname, eye, contrast: contrastRatio(eye, "#ffffff") }, r));
+      }
+      for (const sur of ["#ffffff", "#e6e6e6", "#b4b4b4", "#808080", "#303030", "noise"]) {
+        const r = await caseScore(p, Object.assign({ transparent: true }, STYLES[sname]), { surround: sur });
+        out.push(Object.assign({ group: "transparent", label: `${sname}: transparent on ${sur}`, style: sname, surround: sur }, r));
+      }
+    }
+  },
+
+  async quiet(out) {
+    const p = textOfLength(100, 9);
+    for (const sname of ["squares 100%", "circles 85%"]) for (const sur of ["#ffffff", "#9a9a9a", "#202020", "noise"]) for (const q of [0, 1, 2, 3, 4]) {
+      const r = await caseScore(p, Object.assign({ quiet: q }, STYLES[sname]), { surround: sur, margin: 6 });
+      out.push(Object.assign({ label: `${sname}: quiet ${q} on ${sur}`, style: sname, surround: sur, q }, r));
+    }
+  },
+
+  async frames(out) {
+    const p = textOfLength(100, 11);
+    for (const sname of ["squares 100%", "circles 85%"]) {
+      for (const t of [0.5, 1, 2]) for (const q of [0, 1, 2, 4]) {
+        const r = await caseScore(p, Object.assign({ frame: "border", frameT: t, quiet: q }, STYLES[sname]));
+        out.push(Object.assign({ label: `${sname}: border ${t} quiet ${q}`, style: sname, frame: "border", t, q }, r));
+      }
+      for (const q of [0, 1, 2]) for (const pos of ["bottom", "top"]) {
+        const r = await caseScore(p, Object.assign({ frame: "banner", quiet: q, capPos: pos }, STYLES[sname]));
+        out.push(Object.assign({ label: `${sname}: banner ${pos} quiet ${q}`, style: sname, frame: "banner", pos, q }, r));
+      }
+      for (const q of [0, 1, 2]) for (const pos of ["bottom", "top"]) for (const cs of [2.6, 4.5]) {
+        const r = await caseScore(p, Object.assign({ frame: "caption", quiet: q, capPos: pos, capSize: cs, capColor: "#000000" }, STYLES[sname]));
+        out.push(Object.assign({ label: `${sname}: caption ${pos} size ${cs} quiet ${q}`, style: sname, frame: "caption", pos, cs, q }, r));
+      }
+    }
+  },
+
+  async resolution(out) {
+    // Rasterized with no blur or noise: how few pixels per module can an exported PNG have?
+    const steps = [1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8];
+    for (const len of [20, 100, 280]) for (const sname of Object.keys(STYLES)) {
+      const p = textOfLength(len, len + 3), Q = setup(p, STYLES[sname]);
+      const { svg, L } = G.buildSVG(Q, false), img = await svgImage(svg);
+      const passes = [];
+      for (const pxm of steps) { const r = decode(degrade(img, L, { pxm, blur: 0, noise: 0, lo: 0, hi: 255, rot: 0 }, { margin: 2 }), p); passes.push(r.j || r.z); }
+      let minAll = null; for (let i = steps.length - 1; i >= 0 && passes[i]; i--) minAll = steps[i];
+      out.push({ label: `${sname} ${len}ch`, style: sname, len, v: Q.v, minPxm: minAll, row: passes.map((x) => (x ? "Y" : "-")).join("") });
+    }
+  },
+
+  async content(out) {
+    for (const t of ["Café crème brûlée", "Grüße aus Köln: ÄÖÜ ß", "日本語のテキスト", "Emoji 😀🎉👍", "Привет, мир", "naïve façade 123"]) {
+      const Q = setup(t, {});
+      const { svg, L } = G.buildSVG(Q, false), img = await svgImage(svg);
+      const r = decode(degrade(img, L, severity(0), {}), t);
+      out.push({ group: "utf8", label: t, v: Q.v, j: r.j, z: r.z, jText: r.jText, zText: r.zText });
+    }
+    const types = [
+      ["url", { url: "example.com/menu?table=4&lang=en" }],
+      ["email", { to: "sam@example.com", subject: "Hello & welcome", body: "Line one\nLine two" }],
+      ["phone", { phone: "+1 (555) 010-0199" }],
+      ["sms", { phone: "+15550100199", msg: "Hi: it's me; call back?" }],
+      ["wifi", { ssid: 'My;Net:"Guest"', pw: "p\\a;s:s,w\"rd", sec: "WPA", hidden: true }],
+      ["wifi", { ssid: "Open Cafe", pw: "", sec: "nopass", hidden: false }],
+      ["vcard", { first: "Sam", last: "O'Example", org: "Shop; Co, Ltd", title: "Owner", phone: "+15550100199", email: "sam@example.com", url: "https://example.com", street: "1 Main St", city: "Springfield", region: "IL", zip: "62701", country: "USA", note: "Line 1\nLine 2" }],
+      ["event", { title: "Open house, part 2", loc: "Unit 4; back door", start: "2026-12-05T18:30", end: "2026-12-05T21:00", desc: "Bring a friend" }],
+      ["geo", { lat: "40.7484", lng: "-73.9857", q: "Office & Shop" }]
+    ];
+    for (const [type, fields] of types) {
+      const { Q, payload } = setupType(type, fields, {});
+      const { svg, L } = G.buildSVG(Q, false), img = await svgImage(svg);
+      const r = decode(degrade(img, L, severity(0.2), {}), payload);
+      out.push({ group: "type", label: type, payload, v: Q.v, j: r.j, z: r.z });
+    }
+    for (const ecl of ["L", "M", "Q", "H"]) {
+      let lo = 1, hi = 4000;
+      while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (setup(textOfLength(mid, 2), { ecl })) lo = mid; else hi = mid - 1; }
+      const p = textOfLength(lo, 2), Q = setup(p, { ecl });
+      const { svg, L } = G.buildSVG(Q, false), img = await svgImage(svg);
+      const r6 = decode(degrade(img, L, { pxm: 6, blur: 0, noise: 0, lo: 0, hi: 255, rot: 0 }, {}), p);
+      const rg = decode(degrade(img, L, severity(0.2), {}), p);
+      const over = setup(textOfLength(lo + 1, 2), { ecl });
+      out.push({ group: "capacity", label: `max bytes at ${ecl}`, ecl, maxLen: lo, v: Q.v, clean: r6.j || r6.z, good: rg.j || rg.z, overflowBlocked: !over });
+    }
+  },
+
+  // Compares the generator's own scan verdict with the measured score for representative designs.
+  // Physical size is set large so PNG and print-size rules stay out of the way.
+  async validate(out) {
+    const verdict = () => { const items = G.scanChecks() || []; return { level: items.some((x) => x.level === "bad") ? "bad" : items.some((x) => x.level === "warn") ? "warn" : "ok", items: items.filter((x) => x.level !== "info").map((x) => x.text.slice(0, 70)) }; };
+    const big = { size: 300, unit: "mm", dpi: 300 };
+    const baseT = {};
+    for (const len of [20, 100, 280, 650]) {
+      const p = textOfLength(len, len + 21);
+      const b = await caseScore(p, big); baseT[len] = b.t;
+      for (const style of ["squares", "rounded", "circles"]) for (const sc of [65, 80, 90, 100]) {
+        const eye = style === "squares" ? "square" : "rounded";
+        const s = Object.assign({ style, moduleScale: sc, eyeMode: sc < 100 ? "separate" : "solid", eyeOuter: eye, eyeInner: eye }, big);
+        const r = await caseScore(p, s);
+        out.push(Object.assign({ label: `${style} ${sc}% ${len}ch`, group: "style", base: b.t }, r, verdict()));
+      }
+    }
+    const p = textOfLength(100, 121);
+    const pairs = [["#717171", "#ffffff"], ["#8a8a8a", "#ffffff"], ["#a3a3a3", "#ffffff"], ["#ff8c00", "#ffffff"], ["#5aa9ff", "#ffffff"], ["#ffffff", "#000000"], ["#000000", "#ffd84d"], ["#d40000", "#ffffff"]];
+    for (const st of [{ style: "squares", moduleScale: 100 }, { style: "circles", moduleScale: 85, eyeMode: "separate", eyeOuter: "rounded", eyeInner: "rounded" }]) {
+      const b = await caseScore(p, Object.assign({}, st, big));
+      for (const [fg, bg] of pairs) {
+        const r = await caseScore(p, Object.assign({ fg, bg, eye: fg }, st, big));
+        out.push(Object.assign({ label: `${st.style} ${st.moduleScale}% ${fg} on ${bg} (${contrastRatio(fg, bg).toFixed(1)}:1)`, group: "color", base: b.t }, r, verdict()));
+      }
+      for (const eye of ["#5aa9ff", "#ff8c00", "#c8c8c8", "#d40000"]) {
+        const r = await caseScore(p, Object.assign({ eyeSame: false, eye }, st, big));
+        out.push(Object.assign({ label: `${st.style} ${st.moduleScale}% eyes ${eye} (${contrastRatio(eye, "#ffffff").toFixed(1)}:1)`, group: "eye", base: b.t }, r, verdict()));
+      }
+      for (const [frame, q, sur] of [["none", 0, "#202020"], ["none", 0, "noise"], ["none", 1, "#202020"], ["none", 2, "noise"], ["border", 0, "#ffffff"], ["border", 1, "#ffffff"], ["caption", 0, "#ffffff"]]) {
+        const r = await caseScore(p, Object.assign({ frame, quiet: q, capColor: "#000000" }, st, big), { surround: sur, margin: 6 });
+        out.push(Object.assign({ label: `${st.style} ${st.moduleScale}% frame ${frame} quiet ${q} on ${sur}`, group: "margin", base: b.t }, r, verdict()));
+      }
+    }
+  },
+
+  async dense(out) {
+    const cfgs = [["squares", 85], ["squares", 90], ["squares", 95], ["squares", 100], ["rounded", 85], ["rounded", 90], ["rounded", 95], ["circles", 85], ["circles", 90], ["circles", 95], ["circles", 100]];
+    for (const len of [330, 650, 1000, 1300]) for (const [style, sc] of cfgs) for (const seed of [1, 2]) {
+      const eye = style === "squares" ? "square" : "rounded";
+      const r = await caseScore(textOfLength(len, len * 10 + seed), { style, moduleScale: sc, eyeMode: sc < 100 ? "separate" : "solid", eyeOuter: eye, eyeInner: eye });
+      out.push(Object.assign({ label: `${style} ${sc}% ${len}ch seed ${seed}`, style, sc, len, seed }, r));
+    }
+  },
+
+  // Glare: white blots 3.2 modules across at random spots (away from the corner eyes), added one at a time.
+  // Counts how many a code survives, with logos at different loads on the worst Reed-Solomon block.
+  async glare(out) {
+    const plain = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/></svg>');
+    for (const [len, ecl] of [[60, "M"], [60, "H"], [150, "Q"], [200, "H"]]) {
+      const p = textOfLength(len, len + 3), Q0 = setup(p, { ecl, logo: plain, logoFrac: 1 }), loads = [];
+      for (let k = 3; k <= Q0.n - 18; k += 2) { const ld = G.logoLoad(Q0.n, Q0.v, k, "square", ecl); loads.push([k, ld]); if (ld > 1.05) break; }
+      const ks = new Set([0]);
+      for (const target of [0.35, 0.5, 0.65, 0.8, 1.0]) { let b = 0; for (const [k, ld] of loads) if (ld <= target) b = k; if (b) ks.add(b); }
+      for (const k of ks) {
+        const Q = setup(p, { ecl, logo: k ? plain : null, logoFrac: 1 }); Q.logoK = k;
+        const { svg, L } = G.buildSVG(Q, false), img = await svgImage(svg), pxm = 6, tol = [];
+        for (let seed = 1; seed <= 10; seed++) {
+          const r = mulberry32(seed * 7919), blobs = [];
+          while (blobs.length < 24) { const x = r() * Q.n, y = r() * Q.n; if (!((x < 8 && y < 8) || (x > Q.n - 8 && y < 8) || (x < 8 && y > Q.n - 8))) blobs.push([x, y]); }
+          let ok = 0;
+          for (let nb = 1; nb <= 24; nb++) {
+            const cv = degrade(img, L, severity(0), {}), x = cv.getContext("2d");
+            x.fillStyle = "#ffffff";
+            for (let i = 0; i < nb; i++) { const [bx, by] = blobs[i]; x.beginPath(); x.arc((3 + L.ox + bx) * 8, (3 + L.oy + by) * 8, 1.6 * 8, 0, Math.PI * 2); x.fill(); }
+            const d = decode(cv, p); if (d.j || d.z) ok = nb; else break;
+          }
+          tol.push(ok);
+        }
+        out.push({ label: `${len}ch ${ecl} logo ${k ? k + "×" + k : "none"}`, len, ecl, v: Q.v, k, load: k ? G.logoLoad(Q.n, Q.v, k, "square", ecl) : 0, glareSpots: tol.reduce((a, b) => a + b, 0) / tol.length, row: tol.join(",") });
+      }
+    }
+  }
+};
+
+window.RESULTS = {};
+window.STATUS = {};
+window.runSuite = async function (name) {
+  await ready;
+  STATUS[name] = "running";
+  const out = [], t0 = performance.now();
+  log(`> ${name}`);
+  try { await SUITES[name](out); STATUS[name] = "done"; }
+  catch (e) { STATUS[name] = "error: " + (e && e.message); log(`! ${name}: ${e && e.stack}`); }
+  RESULTS[name] = out;
+  log(`  ${name}: ${out.length} cases in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  for (const r of out) log(`  ${r.label}${r.v ? "  v" + r.v : ""}${r.t != null ? "  t " + r.t.toFixed(1) + "  " + r.row : ""}` +
+    `${r.minPxm !== undefined ? "  " + r.row + "  min px/module " + r.minPxm : ""}` +
+    `${r.glareSpots != null ? "  load " + r.load.toFixed(2) + "  glare spots survived " + r.glareSpots.toFixed(1) + " [" + r.row + "]" : ""}` +
+    `${r.level ? "  verdict " + r.level : ""}${r.group === "capacity" ? `  max ${r.maxLen} bytes, v${r.v}, overflow blocked ${r.overflowBlocked}` : ""}` +
+    `${r.group === "utf8" || r.group === "type" ? `  jsQR ${r.j} ZXing ${r.z}` : ""}`);
+  return out.length;
+};
+window.runAll = async function () { for (const n of Object.keys(SUITES)) await runSuite(n); };
+for (const n of Object.keys(SUITES)) {
+  const b = document.createElement("button"); b.textContent = n; b.onclick = () => runSuite(n);
+  document.getElementById("buttons").appendChild(b);
+}
+const all = document.createElement("button"); all.textContent = "Run all"; all.onclick = () => runAll();
+document.getElementById("buttons").appendChild(all);
+</script>
+</body>
+</html>

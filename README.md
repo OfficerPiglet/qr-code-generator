@@ -1,0 +1,26 @@
+# QR Code Workshop
+
+A single-page QR code generator for print, screens and laser cutting.
+
+- `qr-generator.html`: the generator. Open it in a browser; it needs no build step.
+- `tests/scan-matrix.html`: the scan test harness. It renders codes with the generator, degrades them like phone photos (fewer pixels, blur, noise, dim light, tilt, glare) and reads them with two decoders, jsQR and ZXing.
+
+## Running the scan tests
+
+The harness loads the generator in a frame, so it has to be served over http:
+
+```bash
+python -m http.server 8000
+```
+
+Then open http://localhost:8000/tests/scan-matrix.html and press a suite button. Each suite logs its results on the page and keeps them in `window.RESULTS`. The page lists what each suite found and which generator setting it informs.
+
+## Where the warning thresholds live
+
+All in `qr-generator.html`:
+
+- `SCAN`: module size per style and density, contrast, quiet zone, print size and PNG resolution.
+- `LOGO_MAX_LOAD` and `LOGO_REC_LOAD`: the largest and recommended logo, as a share of what the worst-hit error-correction block can repair. `logoLoad()` computes that load exactly from the codeword layout.
+- `LASER`: material between modules and hole size for laser cutting.
+
+Change a threshold, then rerun the matching suite and the `validate` suite to check the generator's verdicts still match measured results.

@@ -99,6 +99,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .banner { font-size: 12.5px; border-radius: 7px; padding: 8px 10px; margin: 0; }
 .banner.warn { background: var(--warn-soft); color: var(--warn); }
 .banner.bad { background: var(--bad-soft); color: var(--bad); }
+.warn-list { padding-left: 26px; display: flex; flex-direction: column; gap: 4px; }
 .color-row { display: flex; align-items: center; gap: 8px; }
 .color-row input[type=color] { width: 40px; height: 34px; border: 1px solid var(--line); border-radius: 7px; padding: 2px; background: var(--bg); cursor: pointer; flex: none; }
 .color-row input[type=text] { font-family: var(--font-mono); font-size: 12.5px; }
@@ -130,7 +131,13 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .pill.ok { background: var(--ok-soft); color: var(--ok); }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .pill.bad { background: var(--bad-soft); color: var(--bad); }
-.issues { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+.issues { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+.issues li.bad::marker { color: var(--bad); }
+.issues li.warn::marker { color: var(--warn); }
+.issues li.bad { color: var(--ink); }
+.check-block { display: flex; flex-direction: column; gap: 8px; }
+.check-block + .check-block { border-top: 1px solid var(--line); padding-top: 12px; }
+.check-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .exports { display: flex; flex-wrap: wrap; gap: 8px; }
 #status { font-size: 12.5px; color: var(--muted); min-height: 1.2em; margin: 0; }
 .hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
@@ -153,6 +160,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
         <div class="sec-body">
           <div class="chips" id="typeChips" role="group" aria-label="QR code type"></div>
           <div id="fields" class="row"></div>
+          <ul class="banner warn warn-list" id="contentWarn" hidden></ul>
           <div class="field">
             <span class="lbl">Encoded data</span>
             <pre class="payload" id="payload"></pre>
@@ -167,7 +175,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <div class="styles" id="styleCards" role="group" aria-label="Module style"></div>
           <div class="field" id="scaleField">
             <label for="moduleScale">Module size <span style="font-weight:400">(below 100% leaves material between modules)</span></label>
-            <div class="range-row"><input type="range" id="moduleScale" min="60" max="100" step="1"><output id="moduleScaleOut"></output></div>
+            <div class="range-row"><input type="range" id="moduleScale" min="65" max="100" step="1"><output id="moduleScaleOut"></output></div>
             <p class="banner warn" id="scaleNote" hidden>Below 75%, dense codes get hard to scan. Make the code bigger or keep modules at 75% or more.</p>
           </div>
           <div class="field" id="roundField">
@@ -218,8 +226,10 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <div id="logoControls" class="sec-body" style="padding:0">
             <div class="field">
               <label for="logoK">Logo size</label>
-              <div class="range-row"><input type="range" id="logoK" min="3" max="3" step="2"><output id="logoKOut"></output></div>
+              <div class="range-row"><input type="range" id="logoK" min="3" max="3" step="2" list="logoTicks"><output id="logoKOut"></output></div>
+              <datalist id="logoTicks"></datalist>
               <p class="note" id="logoLimit"></p>
+              <button class="btn" id="logoRec" type="button" style="align-self:flex-start">Use recommended size</button>
             </div>
             <div class="row">
               <div class="field">
@@ -246,7 +256,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
               <div class="color-row"><input type="color" id="eye" aria-label="Eye color"><input type="text" id="eyeText" spellcheck="false"></div>
               <label class="check"><input type="checkbox" id="eyeSame"> Same as modules</label></div>
           </div>
-          <p class="banner warn" id="contrastWarn" hidden></p>
+          <ul class="banner warn warn-list" id="contrastWarn" hidden></ul>
         </div>
       </details>
 
@@ -283,6 +293,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
               <div class="field"><label for="frameR">Corner radius</label>
                 <div class="range-row"><input type="range" id="frameR" min="0" max="6" step="0.25"><output id="frameROut"></output></div></div>
             </div>
+            <ul class="banner warn warn-list" id="captionWarn" hidden></ul>
           </div>
         </div>
       </details>
@@ -312,8 +323,16 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
       </div>
       <div class="card">
         <dl class="specs" id="specs"></dl>
-        <span class="pill" id="laserPill"></span>
-        <ul class="issues" id="laserIssues"></ul>
+      </div>
+      <div class="card" id="checksCard">
+        <div class="check-block">
+          <div class="check-head"><span class="lbl">Scanning</span><span class="pill" id="scanPill"></span></div>
+          <ul class="issues" id="scanIssues"></ul>
+        </div>
+        <div class="check-block">
+          <div class="check-head"><span class="lbl">Laser cutting</span><span class="pill" id="laserPill"></span></div>
+          <ul class="issues" id="laserIssues"></ul>
+        </div>
       </div>
       <div class="card">
         <div class="exports">
@@ -338,7 +357,11 @@ if (window.qrcode) qrcode.stringToBytes = (s) => Array.from(new TextEncoder().en
 
 /* ---------- constants ---------- */
 const ECC = { L: { pct: 7, frac: 0.07 }, M: { pct: 15, frac: 0.15 }, Q: { pct: 25, frac: 0.25 }, H: { pct: 30, frac: 0.30 } };
-const LOGO_SAFETY = 0.8;
+// Logo limits as a share of what the worst-hit error-correction block can repair
+// (measured with tests/scan-matrix.html).
+const LOGO_MAX_LOAD = 0.8, LOGO_REC_LOAD = 0.5;
+// byte-mode capacity of a version 40 code at each level
+const MAX_BYTES = { L: 2953, M: 2331, Q: 1663, H: 1273 };
 const ALIGN = [[],[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]];
 const FONTS = {
   sans: "Arial, Helvetica, sans-serif",
@@ -346,9 +369,10 @@ const FONTS = {
   serif: "Georgia, 'Times New Roman', serif",
   mono: "'Courier New', Courier, monospace"
 };
+// A four-point spark: no rings or nested squares, which scanners can mistake for a corner eye.
 const SAMPLE_LOGO = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>' +
-  '<circle cx="50" cy="50" r="27" fill="none" stroke="#fff" stroke-width="11"/><rect x="56" y="56" width="11" height="26" rx="5.5" transform="rotate(-45 61.5 69)" fill="#fff"/></svg>');
+  '<path d="M50 14 L59 41 L86 50 L59 59 L50 86 L41 59 L14 50 L41 41 Z" fill="#fff"/></svg>');
 
 const TYPES = {
   url:   { label: "Link", fields: [{ k: "url", label: "Website address", type: "url", ph: "https://example.com", full: true }] },
@@ -384,15 +408,17 @@ const DEFAULTS = {
   },
   style: "circles", moduleScale: 85, moduleRound: 30, eyeMode: "solid", eyeOuter: "rounded", eyeInner: "rounded",
   ecl: "H", minVersion: 0,
-  logo: SAMPLE_LOGO, logoFrac: 0.3, logoPad: 0.6, logoShape: "square",
+  logo: SAMPLE_LOGO, logoFrac: null, logoPad: 0.6, logoShape: "square",
   fg: "#15211d", bg: "#ffffff", transparent: false, eyeSame: false, eye: "#1d6b57",
   frame: "none", caption: "SCAN ME", capPos: "bottom", capSize: 2.6, capFont: "grotesk",
   frameColor: "#15211d", capColor: "#ffffff", frameT: 1, frameR: 1.5,
   size: 50, unit: "mm", dpi: 300, quiet: 4
 };
 let S = JSON.parse(JSON.stringify(DEFAULTS));
+// ?test (used by tests/scan-matrix.html) skips reading and writing saved settings
+const NO_SAVE = /[?&]test\b/.test(location.search);
 try {
-  const saved = JSON.parse(localStorage.getItem("qr-workshop-v1") || "null");
+  const saved = NO_SAVE ? null : JSON.parse(localStorage.getItem("qr-workshop-v1") || "null");
   if (saved && typeof saved === "object") {
     const f = Object.assign({}, S.fields);
     for (const t in saved.fields || {}) f[t] = Object.assign({}, f[t] || {}, saved.fields[t]);
@@ -402,10 +428,13 @@ try {
     else if (S.style === "offset") S.style = "squares";
     if (!["squares", "rounded", "circles"].includes(S.style)) S.style = "circles";
     delete S.eyeCenterSolid;
+    // below 65% codes failed even clean renders in testing, so the slider stops there
+    S.moduleScale = Math.max(65, Math.min(100, +S.moduleScale || 85));
   }
 } catch (e) { /* storage unavailable */ }
 let saveTimer = null;
 function persist() {
+  if (NO_SAVE) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try { localStorage.setItem("qr-workshop-v1", JSON.stringify(S)); }
@@ -476,6 +505,60 @@ function buildPayload() {
   return "";
 }
 
+/* ---------- content checks ---------- */
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+function contentWarnings(payload) {
+  const f = S.fields[S.type] || {}, w = [];
+  const digits = (s) => (String(s || "").match(/\d/g) || []).length;
+  switch (S.type) {
+    case "url": {
+      const u = (f.url || "").trim();
+      if (!u) break;
+      if (/\s/.test(u)) { w.push("The address contains spaces, so the link will break. Remove them or replace them with %20."); break; }
+      let host = "";
+      try { host = new URL(payload).hostname; } catch (e) { w.push("This doesn't look like a valid web address."); break; }
+      if (/^https?:$/i.test(new URL(payload).protocol) && host !== "localhost" && !host.includes("."))
+        w.push(`"${host}" has no domain ending such as .com, so phones won't be able to open it.`);
+      if (/^http:\/\//i.test(payload)) w.push("Plain http:// links show a “Not secure” warning in most browsers. Use https:// if the site supports it.");
+      break;
+    }
+    case "email":
+      if ((f.to || "").trim() && !EMAIL_RE.test(f.to.trim())) w.push("The email address looks incomplete. It needs a name, an @ and a domain, like name@example.com.");
+      break;
+    case "phone":
+    case "sms":
+      if ((f.phone || "").trim() && digits(f.phone) < 5) w.push("The phone number looks too short.");
+      if (S.type === "sms" && (f.msg || "").length > 160) w.push(`The message is ${f.msg.length} characters. Texts over 160 characters may be split into several messages.`);
+      break;
+    case "wifi": {
+      const ssidBytes = new TextEncoder().encode(f.ssid || "").length, pw = f.pw || "";
+      if (ssidBytes > 32) w.push(`Network names can be at most 32 bytes long; this one is ${ssidBytes}.`);
+      if (f.ssid && f.sec === "WPA") {
+        if (!pw) w.push("Add the network password, or set security to None for an open network.");
+        else if (pw.length < 8 || pw.length > 63) w.push(`WPA passwords are 8 to 63 characters long; this one has ${pw.length}, so phones won't connect. Check it for typos.`);
+      }
+      if (f.sec === "WEP") w.push("WEP is outdated and insecure, and some newer phones refuse to join WEP networks.");
+      if (f.sec === "nopass" && pw) w.push("Security is set to None, so the password you typed isn't included.");
+      break;
+    }
+    case "vcard":
+      if ((f.email || "").trim() && !EMAIL_RE.test(f.email.trim())) w.push("The contact's email address looks incomplete.");
+      if (/\s/.test((f.url || "").trim())) w.push("The contact's website address contains spaces.");
+      break;
+    case "event":
+      if ((f.title || "").trim() && !f.start) w.push("Add a start time. Most calendar apps won't import an event without one.");
+      if (f.start && f.end && f.end <= f.start) w.push("The event ends before it starts. Check the end time.");
+      break;
+    case "geo": {
+      const la = parseFloat(f.lat), ln = parseFloat(f.lng);
+      if (String(f.lat || "").trim() && (!isFinite(la) || Math.abs(la) > 90)) w.push("Latitude must be a number between −90 and 90.");
+      if (String(f.lng || "").trim() && (!isFinite(ln) || Math.abs(ln) > 180)) w.push("Longitude must be a number between −180 and 180.");
+      break;
+    }
+  }
+  return w;
+}
+
 /* ---------- QR matrix + geometry helpers ---------- */
 function makeQR(text, ecl, minV) {
   let qr = qrcode(0, ecl); qr.addData(text, "Byte"); qr.make();
@@ -501,25 +584,105 @@ function functionMask(v) {
   let fn = 0; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) fn += f[r][c];
   return (maskCache[v] = { f, dataModules: n * n - fn });
 }
+// Reed–Solomon block structure per version, in L, M, Q, H order (ISO/IEC 18004 table 9):
+// [count, total codewords, data codewords] for one or two block groups.
+const RS_BLOCKS = [
+  [1,26,19],[1,26,16],[1,26,13],[1,26,9],
+  [1,44,34],[1,44,28],[1,44,22],[1,44,16],
+  [1,70,55],[1,70,44],[2,35,17],[2,35,13],
+  [1,100,80],[2,50,32],[2,50,24],[4,25,9],
+  [1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12],
+  [2,86,68],[4,43,27],[4,43,19],[4,43,15],
+  [2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14],
+  [2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15],
+  [2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13],
+  [2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16],
+  [4,101,81],[1,80,50,4,81,51],[4,50,22,4,51,23],[3,36,12,8,37,13],
+  [2,116,92,2,117,93],[6,58,36,2,59,37],[4,46,20,6,47,21],[7,42,14,4,43,15],
+  [4,133,107],[8,59,37,1,60,38],[8,44,20,4,45,21],[12,33,11,4,34,12],
+  [3,145,115,1,146,116],[4,64,40,5,65,41],[11,36,16,5,37,17],[11,36,12,5,37,13],
+  [5,109,87,1,110,88],[5,65,41,5,66,42],[5,54,24,7,55,25],[11,36,12,7,37,13],
+  [5,122,98,1,123,99],[7,73,45,3,74,46],[15,43,19,2,44,20],[3,45,15,13,46,16],
+  [1,135,107,5,136,108],[10,74,46,1,75,47],[1,50,22,15,51,23],[2,42,14,17,43,15],
+  [5,150,120,1,151,121],[9,69,43,4,70,44],[17,50,22,1,51,23],[2,42,14,19,43,15],
+  [3,141,113,4,142,114],[3,70,44,11,71,45],[17,47,21,4,48,22],[9,39,13,16,40,14],
+  [3,135,107,5,136,108],[3,67,41,13,68,42],[15,54,24,5,55,25],[15,43,15,10,44,16],
+  [4,144,116,4,145,117],[17,68,42],[17,50,22,6,51,23],[19,46,16,6,47,17],
+  [2,139,111,7,140,112],[17,74,46],[7,54,24,16,55,25],[34,37,13],
+  [4,151,121,5,152,122],[4,75,47,14,76,48],[11,54,24,14,55,25],[16,45,15,14,46,16],
+  [6,147,117,4,148,118],[6,73,45,14,74,46],[11,54,24,16,55,25],[30,46,16,2,47,17],
+  [8,132,106,4,133,107],[8,75,47,13,76,48],[7,54,24,22,55,25],[22,45,15,13,46,16],
+  [10,142,114,2,143,115],[19,74,46,4,75,47],[28,50,22,6,51,23],[33,46,16,4,47,17],
+  [8,152,122,4,153,123],[22,73,45,3,74,46],[8,53,23,26,54,24],[12,45,15,28,46,16],
+  [3,147,117,10,148,118],[3,73,45,23,74,46],[4,54,24,31,55,25],[11,45,15,31,46,16],
+  [7,146,116,7,147,117],[21,73,45,7,74,46],[1,53,23,37,54,24],[19,45,15,26,46,16],
+  [5,145,115,10,146,116],[19,75,47,10,76,48],[15,54,24,25,55,25],[23,45,15,25,46,16],
+  [13,145,115,3,146,116],[2,74,46,29,75,47],[42,54,24,1,55,25],[23,45,15,28,46,16],
+  [17,145,115],[10,74,46,23,75,47],[10,54,24,35,55,25],[19,45,15,35,46,16],
+  [17,145,115,1,146,116],[14,74,46,21,75,47],[29,54,24,19,55,25],[11,45,15,46,46,16],
+  [13,145,115,6,146,116],[14,74,46,23,75,47],[44,54,24,7,55,25],[59,46,16,1,47,17],
+  [12,151,121,7,152,122],[12,75,47,26,76,48],[39,54,24,14,55,25],[22,45,15,41,46,16],
+  [6,151,121,14,152,122],[6,75,47,34,76,48],[46,54,24,10,55,25],[2,45,15,64,46,16],
+  [17,152,122,4,153,123],[29,74,46,14,75,47],[49,54,24,10,55,25],[24,45,15,46,46,16],
+  [4,152,122,18,153,123],[13,74,46,32,75,47],[48,54,24,14,55,25],[42,45,15,32,46,16],
+  [20,147,117,4,148,118],[40,75,47,7,76,48],[43,54,24,22,55,25],[10,45,15,67,46,16],
+  [19,148,118,6,149,119],[18,75,47,31,76,48],[34,54,24,34,55,25],[20,45,15,61,46,16]
+];
+// Which block each codeword in the final (interleaved) sequence belongs to.
+const layoutCache = {};
+function codeLayout(v, ecl) {
+  const key = v + ecl;
+  if (layoutCache[key]) return layoutCache[key];
+  const e = RS_BLOCKS[(v - 1) * 4 + "LMQH".indexOf(ecl)], blocks = [];
+  for (let i = 0; i < e.length; i += 3) for (let c = 0; c < e[i]; c++) blocks.push({ total: e[i + 1], data: e[i + 2] });
+  const ec = blocks[0].total - blocks[0].data, maxData = Math.max(...blocks.map((b) => b.data)), seq = [];
+  for (let i = 0; i < maxData; i++) blocks.forEach((b, j) => { if (i < b.data) seq.push(j); });
+  for (let i = 0; i < ec; i++) blocks.forEach((b, j) => seq.push(j));
+  // codeword index of every module, following the standard zigzag placement from the bottom-right corner
+  const n = 17 + 4 * v, { f } = functionMask(v), cw = new Int32Array(n * n).fill(-1);
+  let bit = 0, up = true;
+  for (let col = n - 1; col > 0; col -= 2) {
+    if (col === 6) col = 5;
+    for (let i = 0; i < n; i++) {
+      const r = up ? n - 1 - i : i;
+      for (const c of [col, col - 1]) if (!f[r][c]) { const idx = bit >> 3; if (idx < seq.length) cw[r * n + c] = idx; bit++; }
+    }
+    up = !up;
+  }
+  return (layoutCache[key] = { blocks, ec, seq, cw, n });
+}
+// Share of the worst-hit block's error correction that a cleared logo area of k modules uses.
+// Every codeword touched by the area counts as damaged, whatever the logo looks like.
+function logoLoad(n, v, k, shape, ecl) {
+  if (!k) return 0;
+  const { blocks, ec, seq, cw } = codeLayout(v, ecl || S.ecl), seen = new Uint8Array(seq.length), per = new Array(blocks.length).fill(0);
+  const c0 = (n - 1) / 2, h = Math.ceil(k / 2);
+  for (let r = Math.floor(c0 - h); r <= c0 + h; r++) for (let c = Math.floor(c0 - h); c <= c0 + h; c++) {
+    if (r < 0 || c < 0 || r >= n || c >= n || !inLogo(r, c, n, k, shape)) continue;
+    const idx = cw[r * n + c];
+    if (idx >= 0 && !seen[idx]) { seen[idx] = 1; per[seq[idx]]++; }
+  }
+  return Math.max(...per) / Math.floor(ec / 2);
+}
 function inLogo(r, c, n, k, shape) {
   if (!k) return false;
   const c0 = (n - 1) / 2, dr = r - c0, dc = c - c0, h = (k - 1) / 2;
   if (shape === "circle") return dr * dr + dc * dc <= (k / 2) * (k / 2);
   return Math.abs(dr) <= h && Math.abs(dc) <= h;
 }
-function logoDamage(n, v, k, shape) {
-  const { f } = functionMask(v);
-  let covered = 0;
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!f[r][c] && inLogo(r, c, n, k, shape)) covered++;
-  return covered / 8 + k * 0.75; // whole codewords + partial codewords along the edges
+// Largest logo (k modules wide) that keeps the worst-hit block within the maximum and recommended loads.
+// The load only grows with k, so the search stops at the first size over the maximum.
+function logoLimits(n, v, ecl, shape) {
+  let max = 0, rec = 0;
+  for (let k = 3; k <= n - 18; k += 2) {
+    const load = logoLoad(n, v, k, shape, ecl);
+    if (load > LOGO_MAX_LOAD) break;
+    max = k;
+    if (load <= LOGO_REC_LOAD) rec = k;
+  }
+  return { max, rec };
 }
-function logoMaxK(n, v, ecl, shape) {
-  const { dataModules } = functionMask(v);
-  const budget = Math.floor(dataModules / 8) * ECC[ecl].frac * LOGO_SAFETY;
-  let best = 0;
-  for (let k = 3; k <= n - 18; k += 2) { if (logoDamage(n, v, k, shape) <= budget) best = k; else break; }
-  return best;
-}
+const logoMaxK = (n, v, ecl, shape) => logoLimits(n, v, ecl, shape).max;
 
 /* ---------- SVG building ---------- */
 const fx = (x) => +x.toFixed(3);
@@ -541,16 +704,28 @@ function eyeMode() { return S.eyeMode; }
 // full-size squares are drawn as merged runs so no hairline seams appear between them
 function mergedSquares() { return S.style === "squares" && S.moduleScale >= 100; }
 
+// Available width over estimated caption width: below 1 the caption gets squeezed to fit.
+function captionFit(W) {
+  const txt = S.caption.trim(), fs = +S.capSize;
+  return txt ? (W * 0.9) / (txt.length * fs * 0.76) : 1;
+}
+// The frame actually drawn: an empty caption leaves no label band.
+function frameMode() {
+  const cap = S.caption.trim();
+  if (S.frame === "banner" && !cap) return "border";
+  if (S.frame === "caption" && !cap) return "none";
+  return S.frame;
+}
 function layout(n) {
-  const q = +S.quiet, codeW = n + 2 * q, t = +S.frameT, B = +S.capSize * 1.9;
+  const q = +S.quiet, codeW = n + 2 * q, t = +S.frameT, B = +S.capSize * 1.9, fm = frameMode();
   let W = codeW, H = codeW, ox = q, oy = q, capY = null, codeBox = [0, 0];
-  if (S.frame === "border") { W = H = codeW + 2 * t; ox = oy = t + q; codeBox = [t, t]; }
-  else if (S.frame === "banner") {
+  if (fm === "border") { W = H = codeW + 2 * t; ox = oy = t + q; codeBox = [t, t]; }
+  else if (fm === "banner") {
     W = codeW + 2 * t; H = codeW + 2 * t + B;
     if (S.capPos === "top") { codeBox = [t, t + B]; capY = (t + B) / 2 + t / 2; }
     else { codeBox = [t, t]; capY = t + codeW + (B + t) / 2 - t / 2; }
     ox = codeBox[0] + q; oy = codeBox[1] + q;
-  } else if (S.frame === "caption") {
+  } else if (fm === "caption") {
     H = codeW + B;
     if (S.capPos === "top") { codeBox = [0, B]; capY = B / 2 + q * 0.35; }
     else { codeBox = [0, 0]; capY = codeW + B / 2 - q * 0.35; }
@@ -609,16 +784,17 @@ function buildSVG(Q, forExport) {
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${wAttr}" height="${hAttr}">`);
   // background + frame
   const bgFill = S.transparent ? null : S.bg;
-  if (S.frame === "border" || S.frame === "banner") {
+  const fm = frameMode();
+  if (fm === "border" || fm === "banner") {
     const [bx, by] = L.codeBox, R = +S.frameR, innerR = Math.max(0, R - L.t);
     parts.push(`<path fill="${S.frameColor}" fill-rule="evenodd" d="${rr(0, 0, L.W, L.H, R)}${rr(bx, by, L.codeW, L.codeW, innerR)}"/>`);
     if (bgFill) parts.push(`<path fill="${bgFill}" d="${rr(bx, by, L.codeW, L.codeW, innerR)}"/>`);
   } else if (bgFill) {
     parts.push(`<rect width="${W}" height="${H}" fill="${bgFill}"/>`);
   }
-  if ((S.frame === "banner" || S.frame === "caption") && S.caption.trim()) {
-    const txt = S.caption.trim(), fs = +S.capSize, est = txt.length * fs * 0.66 + fs * 0.1 * txt.length, avail = L.W * 0.9;
-    const fit = est > avail ? ` textLength="${fx(avail)}" lengthAdjust="spacingAndGlyphs"` : "";
+  if (fm === "banner" || fm === "caption") {
+    const txt = S.caption.trim(), fs = +S.capSize, avail = L.W * 0.9;
+    const fit = captionFit(L.W) < 1 ? ` textLength="${fx(avail)}" lengthAdjust="spacingAndGlyphs"` : "";
     parts.push(`<text x="${fx(L.W / 2)}" y="${fx(L.capY)}" fill="${S.capColor}" font-family="${escXml(FONTS[S.capFont] || FONTS.sans)}" font-weight="700" font-size="${fx(fs)}" letter-spacing="${fx(fs * 0.1)}" text-anchor="middle" dominant-baseline="central"${fit}>${escXml(txt)}</text>`);
   }
   parts.push(`<g transform="translate(${fx(L.ox)} ${fx(L.oy)})">`);
@@ -789,17 +965,62 @@ function loadLogoFile(file) {
   if (!file || !/^image\//.test(file.type)) { setStatus("That file isn't an image. Use PNG, JPG or SVG."); return; }
   if (file.size > 4 * 1024 * 1024) { setStatus("That image is over 4 MB. Use a smaller file."); return; }
   const fr = new FileReader();
-  fr.onload = () => { S.logo = fr.result; if (!S.logoFrac) S.logoFrac = 0.3; render(); };
+  fr.onload = () => { S.logo = fr.result; S.logoFrac = null; render(); };
   fr.readAsDataURL(file);
 }
 $("logoFile").addEventListener("change", (e) => { loadLogoFile(e.target.files[0]); e.target.value = ""; });
-$("logoSample").addEventListener("click", () => { S.logo = SAMPLE_LOGO; if (!S.logoFrac) S.logoFrac = 0.3; render(); });
+$("logoSample").addEventListener("click", () => { S.logo = SAMPLE_LOGO; S.logoFrac = null; render(); });
+$("logoRec").addEventListener("click", () => { S.logoFrac = null; render(); });
 $("logoRemove").addEventListener("click", () => { S.logo = null; render(); });
 const drop = $("logoDrop");
 drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("drag"); });
 drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
 drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("drag"); loadLogoFile(e.dataTransfer.files[0]); });
 $("logoK").addEventListener("input", (e) => { S.logoFrac = +e.target.value / (current ? current.n : 33); render(); });
+
+// Does the logo look like a corner eye (dark, light, dark, light, dark in a 1:1:3:1:1 ratio across its middle)?
+// Ring and nested-square logos made scanners lock onto the logo in testing.
+let logoInfo = { src: null, eyeLike: false };
+function finderLikeRun(bits) {
+  const runs = [];
+  let cur = bits[0], len = 0;
+  for (const b of bits) { if (b === cur) len++; else { runs.push([cur, len]); cur = b; len = 1; } }
+  runs.push([cur, len]);
+  for (let i = 0; i + 4 < runs.length; i++) {
+    if (!runs[i][0]) continue;
+    const r = runs.slice(i, i + 5), u = r.reduce((s, x) => s + x[1], 0) / 7;
+    if (u >= 1.5 && [1, 1, 3, 1, 1].every((m, j) => Math.abs(r[j][1] - m * u) <= m * u * 0.5)) return true;
+  }
+  return false;
+}
+function analyzeLogo(src) {
+  const img = new Image();
+  img.onload = () => {
+    let eyeLike = false;
+    try {
+      const N = 64, cv = document.createElement("canvas"); cv.width = cv.height = N;
+      const x = cv.getContext("2d");
+      x.fillStyle = S.transparent ? "#ffffff" : S.bg; x.fillRect(0, 0, N, N);
+      const w = img.naturalWidth || N, h = img.naturalHeight || N, sc = Math.min(N / w, N / h);
+      x.drawImage(img, (N - w * sc) / 2, (N - h * sc) / 2, w * sc, h * sc);
+      const d = x.getImageData(0, 0, N, N).data, L = (px, py) => { const i = (py * N + px) * 4; return 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; };
+      let lo = 255, hi = 0;
+      for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) { const l = L(px, py); if (l < lo) lo = l; if (l > hi) hi = l; }
+      if (hi - lo > 40) {
+        const thr = (lo + hi) / 2, idx = Array.from({ length: N }, (_, i) => i);
+        let across = 0, down = 0;
+        for (const f of [0.44, 0.5, 0.56]) {
+          const p = Math.round(f * (N - 1));
+          if (finderLikeRun(idx.map((i) => L(i, p) < thr))) across++;
+          if (finderLikeRun(idx.map((i) => L(p, i) < thr))) down++;
+        }
+        eyeLike = across > 0 && down > 0;
+      }
+    } catch (e) { eyeLike = false; }
+    if (logoInfo.src === src) { logoInfo.eyeLike = eyeLike; render(); }
+  };
+  img.src = src;
+}
 
 /* ---------- color math ---------- */
 function lum(hex) {
@@ -824,7 +1045,6 @@ function render() {
   // style-dependent controls
   $("eyeOuterField").hidden = eyeMode() === "separate";
   $("roundField").hidden = S.style !== "rounded";
-  $("scaleNote").hidden = S.moduleScale >= (S.style === "circles" ? 80 : 75);
   $("eyeModeNote").textContent = eyeMode() === "separate"
     ? "Each eye frame is built from separate modules, so the material inside stays attached when cut."
     : "A solid eye frame can't be laser cut: the material inside the ring falls out.";
@@ -838,15 +1058,9 @@ function render() {
   $("dpiField").hidden = S.unit === "px";
   $("eye").disabled = $("eyeText").disabled = S.eyeSame;
 
-  // contrast
-  const warns = [];
-  const bgRef = S.transparent ? "#ffffff" : S.bg;
-  const cr = contrast(S.fg, bgRef);
-  if (lum(S.fg) > lum(bgRef)) warns.push("Light modules on a dark background are inverted. Many scanner apps can't read inverted codes.");
-  else if (cr < 4) warns.push(`Contrast is only ${cr.toFixed(1)}:1. Aim for at least 4:1 so phones can read it in poor light.`);
-  if (!S.eyeSame && contrast(S.eye, bgRef) < 3) warns.push("The corner eye color is too close to the background. Scanners locate the code by its eyes.");
-  if (S.transparent) warns.push("Transparent background: make sure the surface behind the code is light and plain.");
-  $("contrastWarn").hidden = !warns.length; $("contrastWarn").textContent = warns.join(" ");
+  // color and content warnings shown beside their controls
+  fillWarnList($("contrastWarn"), colorChecks());
+  fillWarnList($("contentWarn"), payload ? contentWarnings(payload).map((text) => ({ level: "warn", text })) : []);
 
   const holder = $("qrHolder");
   holder.classList.toggle("transparent", S.transparent);
@@ -858,15 +1072,25 @@ function render() {
   let Q;
   try { Q = makeQR(payload, S.ecl, S.minVersion); }
   catch (e) {
-    holder.innerHTML = `<p class="empty">Too much data for a QR code at level ${S.ecl}. Shorten the content or lower the error correction.</p>`;
+    const bytes = new TextEncoder().encode(payload).length, cap = MAX_BYTES[S.ecl];
+    // lower levels hold more; suggest the most robust one that fits
+    const order = ["H", "Q", "M", "L"], fits = order.slice(order.indexOf(S.ecl) + 1).filter((l) => MAX_BYTES[l] >= bytes);
+    const p = document.createElement("p"); p.className = "empty";
+    p.textContent = (fits.length
+      ? `Too much data: this is ${bytes} bytes, and level ${S.ecl} holds at most ${cap}. Switch to level ${fits[0]} (up to ${MAX_BYTES[fits[0]]} bytes), or shorten it by at least ${bytes - cap} bytes.`
+      : `Too much data: this is ${bytes} bytes, and a QR code holds at most ${MAX_BYTES.L} even at level L. Shorten it by at least ${bytes - MAX_BYTES.L} bytes.`) +
+      (S.type === "url" ? " A link shortener helps." : "");
+    holder.innerHTML = ""; holder.appendChild(p);
     updateMeta(null); return;
   }
   // logo sizing
-  const kmax = logoMaxK(Q.n, Q.v, S.ecl, S.logoShape);
-  Q.kmax = kmax;
-  if (S.logo && kmax >= 3) {
-    let k = Math.round((S.logoFrac * Q.n - 1) / 2) * 2 + 1;
-    Q.logoK = Math.max(3, Math.min(kmax, k));
+  if (S.logo && logoInfo.src !== S.logo) { logoInfo = { src: S.logo, eyeLike: false }; analyzeLogo(S.logo); }
+  const lim = logoLimits(Q.n, Q.v, S.ecl, S.logoShape);
+  Q.kmax = lim.max; Q.krec = lim.rec;
+  if (S.logo && lim.max >= 3) {
+    // logoFrac null = follow the recommended size as the content and level change
+    const k = S.logoFrac == null ? Math.max(3, lim.rec) : Math.round((S.logoFrac * Q.n - 1) / 2) * 2 + 1;
+    Q.logoK = Math.max(3, Math.min(lim.max, k));
   } else Q.logoK = 0;
   current = Q;
 
@@ -892,20 +1116,35 @@ function updateMeta(Q) {
   $("logoRemove").disabled = !S.logo;
   $("logoControls").hidden = !S.logo;
   $("logoHint").textContent = S.logo ? (Q && Q.logoK ? `${Q.logoK}×${Q.logoK} modules` : "No room") : "None";
-  if (!Q) { specs.innerHTML = ""; $("laserPill").hidden = true; $("laserIssues").innerHTML = ""; $("ruler").textContent = ""; $("sizeHint").textContent = ""; return; }
-  $("laserPill").hidden = false;
+  $("checksCard").hidden = !Q;
+  // caption readability, shown under the frame controls
+  const capWarn = [], fm = frameMode();
+  if (Q && (fm === "banner" || fm === "caption")) {
+    const capBg = fm === "banner" ? S.frameColor : (S.transparent ? "#ffffff" : S.bg), cc = Math.floor(contrast(S.capColor, capBg) * 10) / 10;
+    if (cc < 3) capWarn.push({ level: "warn", text: `The caption is hard to read: its color has only ${cc.toFixed(1)}:1 contrast with the ${fm === "banner" ? "frame" : "background"} behind it.` });
+    if (captionFit(layout(Q.n).W) < 0.75) capWarn.push({ level: "warn", text: "The caption is squeezed to fit the width. Shorten it or lower the caption size." });
+  }
+  fillWarnList($("captionWarn"), capWarn);
+  const ms = Q ? moduleSizeCheck(Q) : null;
+  $("scaleNote").hidden = !ms;
+  if (ms) { $("scaleNote").textContent = ms.text; $("scaleNote").className = "banner " + (ms.level === "bad" ? "bad" : "warn"); }
+  if (!Q) { specs.innerHTML = ""; $("ruler").textContent = ""; $("sizeHint").textContent = ""; return; }
 
   if (S.logo) {
     const slider = $("logoK");
     if (Q.kmax >= 3) {
       slider.disabled = false; slider.min = 3; slider.max = Q.kmax; slider.value = Q.logoK;
-      const pct = Math.round(Q.logoK / Q.n * 100), maxPct = Math.round(Q.kmax / Q.n * 100);
-      $("logoKOut").textContent = pct + "% wide";
-      const dmg = logoDamage(Q.n, Q.v, Q.logoK, S.logoShape), total = Math.floor(functionMask(Q.v).dataModules / 8);
-      $("logoLimit").textContent = `Covers ${Q.logoK}×${Q.logoK} modules, about ${Math.ceil(dmg)} of ${total} codewords. The largest safe size at level ${S.ecl} is ${Q.kmax}×${Q.kmax} modules (${maxPct}% wide).` +
-        (S.ecl !== "H" ? " Switch to H for a bigger logo." : "");
+      const pct = (k) => Math.round(k / Q.n * 100);
+      $("logoKOut").textContent = pct(Q.logoK) + "% wide";
+      const load = logoLoad(Q.n, Q.v, Q.logoK, S.logoShape);
+      $("logoTicks").innerHTML = Q.krec >= 3 ? `<option value="${Q.krec}"></option>` : "";
+      $("logoRec").disabled = Q.krec < 3 || Q.logoK === Q.krec;
+      $("logoLimit").textContent = `Covers ${Q.logoK}×${Q.logoK} modules and uses ${Math.round(load * 100)}% of the error correction in the hardest-hit block. ` +
+        (Q.krec >= 3 ? `Recommended: up to ${Q.krec}×${Q.krec} (${pct(Q.krec)}% wide, the tick mark), which leaves room for scuffs and glare. ` : `Any logo uses over half the error correction at this level, so test it before printing. `) +
+        `Maximum: ${Q.kmax}×${Q.kmax} (${pct(Q.kmax)}% wide).` + (S.ecl !== "H" ? " Level H allows a bigger logo." : "");
     } else {
       slider.disabled = true; slider.min = 3; slider.max = 3; slider.value = 3;
+      $("logoRec").disabled = true; $("logoTicks").innerHTML = "";
       $("logoKOut").textContent = "—";
       $("logoLimit").textContent = `Level ${S.ecl} can't spare enough codewords for a logo at this version. Switch to Q or H, or raise the minimum version.`;
     }
@@ -924,24 +1163,165 @@ function updateMeta(Q) {
     ["PNG", `${pngPixels()} px wide`],
     ["Data", `${new TextEncoder().encode(buildPayload()).length} bytes`]
   ];
+  // rule of thumb: a phone reads modules from about 30 cm away per millimetre of module size
+  if (S.unit !== "px") {
+    const cm = modMm * 30;
+    rows.push(["Scan distance", cm >= 100 ? `up to ~${(cm / 100).toFixed(1)} m` : `up to ~${Math.max(5, Math.round(cm / 5) * 5)} cm`]);
+  }
   specs.innerHTML = "";
   for (const [k, v] of rows) { const d = document.createElement("div"); const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; d.append(dt, dd); specs.appendChild(d); }
   $("sizeHint").textContent = sizeTxt;
   $("ruler").textContent = `grid 10 mm · module ${modTxt}`;
 
+  // scanning
+  const scan = scanChecks(Q, L, modMm);
+  showChecks($("scanPill"), $("scanIssues"), scan,
+    { bad: "Likely to fail", warn: "Test before printing", ok: "Should scan reliably" },
+    "No problems found. Still scan a test print with your phone before a big run.");
+
   // laser readiness
-  const issues = [];
-  if (S.moduleScale >= 98) issues.push("At 100% module size neighbouring modules touch and merge, so enclosed areas fall out. Lower the module size to leave material between them.");
-  if (eyeMode() === "solid") issues.push("Solid eye frames drop the material inside them. Switch the eye frame to Separate modules.");
-  if (S.frame === "border" || S.frame === "banner") issues.push("The border encloses the code, so the whole middle would fall out. Use Caption only or no frame.");
-  if (S.logo && Q.logoK) issues.push("The logo is a picture. Trace it as vector shapes in your laser software before cutting.");
-  if (S.unit !== "px" && modMm < 0.5) issues.push(`Modules are ${modMm.toFixed(2)} mm. Lasers lose about 0.1–0.2 mm to kerf, so make the code larger.`);
-  const pill = $("laserPill"), list = $("laserIssues");
-  const blocking = issues.filter((x) => !/^The logo/.test(x) && !/^Modules are/.test(x));
-  pill.className = "pill " + (blocking.length ? "bad" : issues.length ? "warn" : "ok");
-  pill.textContent = blocking.length ? "Not laser-cuttable" : issues.length ? "Laser-cuttable with notes" : "Laser-cut ready";
+  showChecks($("laserPill"), $("laserIssues"), laserChecks(Q, modMm),
+    { bad: "Not laser-cuttable", warn: "Cuttable with notes", ok: "Laser-cut ready" },
+    "Every dark shape is a separate island with material around it.");
+}
+
+function fillWarnList(el, items) {
+  el.innerHTML = "";
+  el.hidden = !items.length;
+  el.className = "banner warn-list " + (items.some((x) => x.level === "bad") ? "bad" : "warn");
+  for (const it of items) { const li = document.createElement("li"); li.textContent = it.text; el.appendChild(li); }
+}
+function showChecks(pill, list, items, labels, okText) {
+  const worst = items.some((x) => x.level === "bad") ? "bad" : items.some((x) => x.level === "warn") ? "warn" : "ok";
+  pill.hidden = false;
+  pill.className = "pill " + worst;
+  pill.textContent = labels[worst];
   list.innerHTML = "";
-  (issues.length ? issues : ["Every dark shape is a separate island with material around it."]).forEach((t) => { const li = document.createElement("li"); li.textContent = t; list.appendChild(li); });
+  const order = { bad: 0, warn: 1, info: 2 };
+  const shown = items.length ? items.slice().sort((a, b) => order[a.level] - order[b.level]) : [{ level: "info", text: okText }];
+  for (const it of shown) { const li = document.createElement("li"); li.className = it.level; li.textContent = it.text; list.appendChild(li); }
+}
+
+/* ---------- scanning checks ---------- */
+// Thresholds come from tests/scan-matrix.html: codes rendered here, degraded like phone photos
+// (fewer pixels, blur, noise, dim light, tilt) and read with two independent decoders.
+const SCAN = {
+  // Module size (%) per style and density: [fails below, risky below]. Denser codes need fuller modules.
+  minScale: [
+    { maxV: 4, squares: [65, 70], rounded: [65, 70], circles: [65, 75] },
+    { maxV: 9, squares: [65, 70], rounded: [65, 70], circles: [70, 75] },
+    { maxV: 14, squares: [75, 80], rounded: [75, 85], circles: [80, 90] },
+    { maxV: 19, squares: [80, 85], rounded: [80, 85], circles: [85, 90] },
+    { maxV: 24, squares: [90, 95], rounded: [85, 90], circles: [90, 95] },
+    { maxV: 40, squares: [95, 100], rounded: [95, 100], circles: [95, 101] }
+  ],
+  // contrast ratio [fails below, risky below]: full-size modules tolerate less contrast than gapped ones
+  contrastFull: [2.2, 3], contrastGapped: [2.8, 3.5],
+  quietWarn: 2,                       // modules of margin
+  moduleBadMm: 0.25, moduleWarnMm: 0.4,
+  pngFull: [2, 3], pngGapped: [3, 5], // PNG pixels per module [fails below, blurry below]
+  denseWarnV: 15
+};
+// Full-size square modules read like a classic code; anything with gaps between modules needs more margin.
+const fullModules = () => S.style === "squares" && S.moduleScale >= 95;
+// module size against density: denser codes need fuller modules
+function moduleSizeCheck(Q) {
+  const [badBelow, warnBelow] = SCAN.minScale.find((b) => Q.v <= b.maxV)[S.style];
+  const styleName = STYLE_INFO.find((x) => x[0] === S.style)[1], sc = S.moduleScale;
+  if (sc < badBelow) return { level: "bad", text: `Modules at ${sc}% are too small for a code this dense (version ${Q.v}), and scanners often can't read it. Use at least ${Math.min(100, warnBelow)}% with ${styleName}, or shorten the content.` };
+  if (sc < warnBelow) return { level: "warn", text: warnBelow > 100
+    ? `${styleName} make a code this dense (version ${Q.v}) hard to read in dim light or from a distance. Squares at 100% are the most reliable, or shorten the content.`
+    : `Modules at ${sc}% are harder to read in dim light or from a distance at version ${Q.v}. ${warnBelow}% or more is safer with ${styleName}.` };
+  return null;
+}
+function colorChecks() {
+  const out = [];
+  // rounded down to one decimal so the shown ratio never equals the target it falls short of
+  const ratio = (a, b) => Math.floor(contrast(a, b) * 10) / 10;
+  const bgRef = S.transparent ? "#ffffff" : S.bg, cr = ratio(S.fg, bgRef);
+  const [cBad, cWarn] = fullModules() ? SCAN.contrastFull : SCAN.contrastGapped;
+  const gapNote = fullModules() ? "" : " Gaps between modules lower the contrast a camera sees, so this style needs more.";
+  if (lum(S.fg) > lum(bgRef)) out.push({ level: "warn", text: "Light modules on a dark background are inverted. Scanners without inversion support can't read them at all; test with the phones your audience uses." });
+  else if (cr < cBad) out.push({ level: "bad", text: `Contrast is only ${cr.toFixed(1)}:1, too low for phones to read. Use at least ${cWarn}:1: darker modules or a lighter background.${gapNote}` });
+  else if (cr < cWarn) out.push({ level: "warn", text: `Contrast is ${cr.toFixed(1)}:1. Phones may struggle in poor light; aim for ${cWarn}:1 or more.${gapNote}` });
+  if (!S.eyeSame) {
+    // solid eyes read like full-size modules; separate-module eyes like the module style
+    const [eBad, eWarn] = (eyeMode() === "solid" || fullModules()) ? SCAN.contrastFull : SCAN.contrastGapped, ec = ratio(S.eye, bgRef);
+    if (lum(S.eye) > lum(bgRef)) out.push({ level: "bad", text: "The corner eyes are lighter than the background. Scanners can't find a code whose eyes are inverted." });
+    else if (ec < eBad) out.push({ level: "bad", text: `The corner eyes have only ${ec.toFixed(1)}:1 contrast. Scanners find the code by its eyes; use at least ${eWarn}:1.` });
+    else if (ec < eWarn) out.push({ level: "warn", text: `The corner eyes have ${ec.toFixed(1)}:1 contrast. Scanners find the code by its eyes, so ${eWarn}:1 or more is safer.` });
+  }
+  if (S.transparent) out.push({ level: "warn", text: "The background is transparent. On dark or busy surfaces the code stops scanning, so place it on a plain, light area." });
+  return out;
+}
+function scanChecks(Q, L, modMm) {
+  const out = [];
+  const bad = (text) => out.push({ level: "bad", text }), warn = (text) => out.push({ level: "warn", text }), info = (text) => out.push({ level: "info", text });
+
+  const ms = moduleSizeCheck(Q);
+  if (ms) out.push(ms);
+  out.push(...colorChecks());
+
+  // logo
+  if (Q.logoK) {
+    const load = logoLoad(Q.n, Q.v, Q.logoK, S.logoShape);
+    // in testing this only hurt when the logo was close to the size of a real eye (7 modules)
+    if (logoInfo.src === S.logo && logoInfo.eyeLike && Q.logoK <= 13) warn("The logo has rings or nested squares, like a corner eye, and at this size scanners can lock onto it instead. A solid shape or lettering scans better.");
+    if (load > LOGO_REC_LOAD) warn(`The logo uses ${Math.round(load * 100)}% of the error correction in the hardest-hit block, leaving little for scuffs, glare or dirt. ` +
+      (Q.krec >= 3 ? `${Q.krec}×${Q.krec} modules or smaller keeps a safety margin.` : (S.ecl !== "H" ? "Switch to level H for a safety margin." : "Test it with a phone before printing.")));
+  }
+
+  // margin and frame
+  const q = +S.quiet, bordered = frameMode() === "border" || frameMode() === "banner";
+  if (q === 0 && bordered) bad("The border touches the code, so scanners can't find its edges. Set the quiet zone to at least 1 module, ideally 2.");
+  else if (q === 0) warn("With no margin, the code fails on dark or busy surfaces. Give it at least 2 modules of quiet zone unless it always sits on a plain, light area.");
+  else if (q < SCAN.quietWarn && !bordered) warn(`A ${q}-module margin works on plain surfaces, but ${SCAN.quietWarn}–4 modules is safer if anything else is printed close to the code.`);
+
+  // physical size
+  if (S.unit !== "px") {
+    const minW = (mm) => S.unit === "in" ? (mm * L.W / 25.4).toFixed(2) + " in" : Math.ceil(mm * L.W) + " mm";
+    if (modMm < SCAN.moduleBadMm) bad(`Modules are only ${modMm.toFixed(2)} mm, too small for most phone cameras. Make the code at least ${minW(SCAN.moduleWarnMm)} wide.`);
+    else if (modMm < SCAN.moduleWarnMm) warn(`Modules are ${modMm.toFixed(2)} mm; phones have to get very close. ${minW(0.5)} wide or more is easier to scan.`);
+  }
+
+  // exported PNG resolution: decisive when sizing in pixels; for mm and inches it only concerns the PNG download
+  const pxm = Math.min(10000, pngPixels()) / L.W, [pBad, pWarn] = fullModules() ? SCAN.pngFull : SCAN.pngGapped;
+  const blur = `the modules blur together${fullModules() ? "" : " and the gaps between them disappear"}`;
+  if (S.unit === "px") {
+    if (pxm < pBad) bad(`At ${Math.round(S.size)} px the image has only ${pxm.toFixed(1)} pixels per module, too few to scan. Make it at least ${Math.ceil(pWarn * L.W)} px wide.`);
+    else if (pxm < pWarn) warn(`At ${Math.round(S.size)} px the image has ${pxm.toFixed(1)} pixels per module, so ${blur}. ${Math.ceil(pWarn * L.W)} px or wider is sharper.`);
+  } else if (pxm < pWarn) {
+    const inches = S.unit === "in" ? S.size : S.size / 25.4, needDpi = Math.ceil(pWarn * L.W / inches / 10) * 10;
+    warn(`A PNG download at ${S.dpi} DPI has only ${pxm.toFixed(1)} pixels per module, so ${blur}. Raise the DPI to ${needDpi} or more, or use the SVG.`);
+  }
+  if (pngPixels() > 10000) info("PNG downloads are capped at 10,000 px wide. Use the SVG for anything larger.");
+
+  // density
+  if (Q.v >= SCAN.denseWarnV) warn(`This is a dense code (version ${Q.v}). Phones need a closer, steadier shot. Shorter content makes it easier to scan` + (S.type === "url" ? "; a link shortener helps." : "."));
+
+  return out;
+}
+
+/* ---------- laser checks ---------- */
+// Typical CO2 and diode lasers remove 0.1–0.2 mm (kerf). Webs are the strips of material left between neighbouring modules.
+const LASER = { webBad: 0.25, webWarn: 0.5, holeWarn: 0.5 };
+function laserChecks(Q, modMm) {
+  const out = [], s = S.moduleScale / 100;
+  const bad = (text) => out.push({ level: "bad", text }), warn = (text) => out.push({ level: "warn", text });
+  if (s >= 0.999) bad("At 100% module size neighbouring modules touch and merge, so enclosed areas fall out. Lower the module size to leave material between them.");
+  else if (S.unit !== "px") {
+    const web = (1 - s) * modMm, hole = s * modMm;
+    if (web < LASER.webBad) bad(`Only ${web.toFixed(2)} mm of material is left between modules. A laser removes about 0.1–0.2 mm, so it will burn through. Make the code bigger or lower the module size.`);
+    else if (web < LASER.webWarn) warn(`${web.toFixed(2)} mm of material between modules is fragile in wood and card. Aim for at least ${LASER.webWarn} mm: make the code bigger or lower the module size.`);
+    if (hole < LASER.holeWarn) warn(`The holes are only ${hole.toFixed(2)} mm across, so they may not cut cleanly. Make the code bigger.`);
+  }
+  if (eyeMode() === "solid") bad("Solid eye frames drop the material inside them. Switch the eye frame to Separate modules.");
+  if (frameMode() === "border" || frameMode() === "banner") bad("The border encloses the code, so the whole middle would fall out. Use Caption only or no frame.");
+  if (frameMode() === "caption" && /[ABDOPQRabdegopq04689@&%]/.test(S.caption))
+    warn("Letters such as O, A and B have enclosed centers that fall out when cut. Use a stencil font, or engrave the caption instead of cutting it.");
+  if (S.logo && Q.logoK) warn("The logo is a picture. Trace it as vector shapes in your laser software before cutting.");
+  if (S.unit === "px") out.push({ level: "info", text: "Set the size in mm or inches to check the material left between modules." });
+  return out;
 }
 
 /* ---------- export ---------- */
@@ -1000,7 +1380,7 @@ $("dlPng").addEventListener("click", () => {
 });
 
 // expose for testing
-window.__qr = { get state() { return S; }, get current() { return current; }, buildSVG, buildPayload, render, logoMaxK, logoDamage };
+window.__qr = { get state() { return S; }, get current() { return current; }, buildSVG, buildPayload, render, logoLimits, logoLoad, codeLayout, functionMask, ECC, RS_BLOCKS, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W), laserChecks: () => current && laserChecks(current, physical() / layout(current.n).W) };
 
 buildFields();
 render();
