@@ -166,15 +166,18 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
         <div class="sec-body">
           <div class="styles" id="styleCards" role="group" aria-label="Module style"></div>
           <div class="field" id="scaleField">
-            <label for="moduleScale">Module size <span style="font-weight:400">(material left between modules)</span></label>
+            <label for="moduleScale">Module size <span style="font-weight:400">(below 100% leaves material between modules)</span></label>
             <div class="range-row"><input type="range" id="moduleScale" min="60" max="100" step="1"><output id="moduleScaleOut"></output></div>
             <p class="banner warn" id="scaleNote" hidden>Below 75%, dense codes get hard to scan. Make the code bigger or keep modules at 75% or more.</p>
           </div>
+          <div class="field" id="roundField">
+            <label for="moduleRound">Corner rounding</label>
+            <div class="range-row"><input type="range" id="moduleRound" min="10" max="45" step="1"><output id="moduleRoundOut"></output></div>
+          </div>
           <div class="field" id="eyeModeField">
-            <span class="lbl">Corner eyes</span>
+            <span class="lbl">Eye frame construction</span>
             <div class="seg" id="eyeMode"></div>
             <p class="note" id="eyeModeNote"></p>
-            <label class="check" id="eyeCenterSolidField"><input type="checkbox" id="eyeCenterSolid"> Keep the 3×3 eye centers solid (scans more reliably)</label>
           </div>
           <div class="row" id="eyeShapeRow">
             <div class="field" id="eyeOuterField"><span class="lbl">Eye frame</span><div class="seg" id="eyeOuter"></div></div>
@@ -379,7 +382,7 @@ const DEFAULTS = {
     event: { title: "", loc: "", start: "", end: "", desc: "" },
     geo: { lat: "", lng: "", q: "" }
   },
-  style: "circles", moduleScale: 85, eyeMode: "solid", eyeCenterSolid: false, eyeOuter: "rounded", eyeInner: "rounded",
+  style: "circles", moduleScale: 85, moduleRound: 30, eyeMode: "solid", eyeOuter: "rounded", eyeInner: "rounded",
   ecl: "H", minVersion: 0,
   logo: SAMPLE_LOGO, logoFrac: 0.3, logoPad: 0.6, logoShape: "square",
   fg: "#15211d", bg: "#ffffff", transparent: false, eyeSame: false, eye: "#1d6b57",
@@ -394,6 +397,11 @@ try {
     const f = Object.assign({}, S.fields);
     for (const t in saved.fields || {}) f[t] = Object.assign({}, f[t] || {}, saved.fields[t]);
     S = Object.assign(S, saved, { fields: f });
+    // settings saved by the older Standard/Offset styles
+    if (S.style === "standard") { S.style = "squares"; S.moduleScale = 100; }
+    else if (S.style === "offset") S.style = "squares";
+    if (!["squares", "rounded", "circles"].includes(S.style)) S.style = "circles";
+    delete S.eyeCenterSolid;
   }
 } catch (e) { /* storage unavailable */ }
 let saveTimer = null;
@@ -522,13 +530,16 @@ function rr(x, y, w, h, r) {
     `h${fx(-(w - 2 * r))}a${fx(r)} ${fx(r)} 0 0 1 ${fx(-r)} ${fx(-r)}v${fx(-(h - 2 * r))}a${fx(r)} ${fx(r)} 0 0 1 ${fx(r)} ${fx(-r)}z`;
 }
 const escXml = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[ch]);
-function moduleScale() { return S.style === "standard" ? 1 : S.moduleScale / 100; }
+function moduleScale() { return S.moduleScale / 100; }
 function cell(x, y) {
   const s = moduleScale(), o = (1 - s) / 2;
   if (S.style === "circles") return rr(x + o, y + o, s, s, s / 2);
+  if (S.style === "rounded") return rr(x + o, y + o, s, s, s * S.moduleRound / 100);
   return rr(x + o, y + o, s, s, 0);
 }
-function eyeMode() { return S.style === "standard" ? "solid" : S.eyeMode; }
+function eyeMode() { return S.eyeMode; }
+// full-size squares are drawn as merged runs so no hairline seams appear between them
+function mergedSquares() { return S.style === "squares" && S.moduleScale >= 100; }
 
 function layout(n) {
   const q = +S.quiet, codeW = n + 2 * q, t = +S.frameT, B = +S.capSize * 1.9;
@@ -549,13 +560,13 @@ function layout(n) {
 }
 
 function buildSVG(Q, forExport) {
-  const { m, n } = Q, L = layout(n), s = moduleScale(), o = S.style === "standard" ? 0 : (1 - s) / 2;
+  const { m, n } = Q, L = layout(n), s = moduleScale(), o = (1 - s) / 2;
   const k = Q.logoK, shape = S.logoShape, eyeCol = S.eyeSame ? S.fg : S.eye;
   const inFinder = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
   const parts = [];
   // data modules
   let d = "";
-  if (S.style === "standard") {
+  if (mergedSquares()) {
     for (let r = 0; r < n; r++) {
       let c = 0;
       while (c < n) {
@@ -578,17 +589,14 @@ function buildSVG(Q, forExport) {
   const centerR = S.eyeInner === "circle" ? cw / 2 : S.eyeInner === "rounded" ? cw * 0.3 : 0;
   for (const [R, C] of finders) {
     if (eyeMode() === "separate") {
-      // every dark module of the eye drawn on its own; optionally keep the 3x3 center as one solid shape
-      const solidCenter = S.eyeCenterSolid;
-      for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) {
-        const isCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        if (solidCenter && isCenter) continue;
-        if (m[R + r][C + c]) e += cell(C + c, R + r);
-      }
-      if (solidCenter) e += rr(C + 2 + o, R + 2 + o, cw, cw, centerR);
+      // outer ring drawn as separate modules in the module style
+      for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++)
+        if ((r === 0 || r === 6 || c === 0 || c === 6) && m[R + r][C + c]) e += cell(C + c, R + r);
     } else {
-      e += rr(C + o, R + o, ow, ow, outerR) + rr(C + 1 - o, R + 1 - o, hw, hw, holeR) + rr(C + 2 + o, R + 2 + o, cw, cw, centerR);
+      e += rr(C + o, R + o, ow, ow, outerR) + rr(C + 1 - o, R + 1 - o, hw, hw, holeR);
     }
+    // the 3x3 center is always one solid shape
+    e += rr(C + 2 + o, R + 2 + o, cw, cw, centerR);
   }
   const W = fx(L.W), H = fx(L.H);
   let wAttr = W, hAttr = H;
@@ -614,7 +622,7 @@ function buildSVG(Q, forExport) {
     parts.push(`<text x="${fx(L.W / 2)}" y="${fx(L.capY)}" fill="${S.capColor}" font-family="${escXml(FONTS[S.capFont] || FONTS.sans)}" font-weight="700" font-size="${fx(fs)}" letter-spacing="${fx(fs * 0.1)}" text-anchor="middle" dominant-baseline="central"${fit}>${escXml(txt)}</text>`);
   }
   parts.push(`<g transform="translate(${fx(L.ox)} ${fx(L.oy)})">`);
-  if (d) parts.push(`<path fill="${S.fg}" d="${d}"${S.style === "standard" ? ' shape-rendering="crispEdges"' : ""}/>`);
+  if (d) parts.push(`<path fill="${S.fg}" d="${d}"${mergedSquares() ? ' shape-rendering="crispEdges"' : ""}/>`);
   if (e) parts.push(`<path fill="${eyeCol}" fill-rule="evenodd" d="${e}"/>`);
   if (k && S.logo) {
     const pad = +S.logoPad, size = Math.max(0.5, (shape === "circle" ? k * 0.78 : k) - 2 * pad), pos = (n - size) / 2;
@@ -681,15 +689,15 @@ function buildFields() {
 
 // style cards
 const STYLE_INFO = [
-  ["standard", "Standard", "Full squares"],
-  ["offset", "Offset", "Smaller squares, cuttable"],
-  ["circles", "Circles", "Round dots, cuttable"]
+  ["squares", "Squares", "Square modules"],
+  ["rounded", "Rounded", "Rounded corners"],
+  ["circles", "Circles", "Round dots"]
 ];
 function styleThumb(style) {
   const pat = [[1,1,0],[0,1,1],[1,0,1]]; let d = "";
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) if (pat[r][c]) {
-    if (style === "standard") d += rr(c, r, 1, 1, 0);
-    else if (style === "offset") d += rr(c + 0.12, r + 0.12, 0.76, 0.76, 0);
+    if (style === "squares") d += rr(c + 0.08, r + 0.08, 0.84, 0.84, 0);
+    else if (style === "rounded") d += rr(c + 0.08, r + 0.08, 0.84, 0.84, 0.26);
     else d += rr(c + 0.08, r + 0.08, 0.84, 0.84, 0.42);
   }
   return `<svg viewBox="-0.2 -0.2 3.4 3.4" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
@@ -700,8 +708,8 @@ for (const [v, name, desc] of STYLE_INFO) {
   b.innerHTML = styleThumb(v) + `<b>${name}</b><span>${desc}</span>`;
   b.addEventListener("click", () => {
     S.style = v;
-    if (v === "circles") { S.eyeOuter = "rounded"; S.eyeInner = "rounded"; }
-    else { S.eyeOuter = "square"; S.eyeInner = "square"; }
+    if (v === "squares") { S.eyeOuter = "square"; S.eyeInner = "square"; }
+    else { S.eyeOuter = "rounded"; S.eyeInner = "rounded"; }
     syncSegments(); render();
   });
   $("styleCards").appendChild(b);
@@ -746,6 +754,7 @@ function bindRange(id, key, fmt) {
 }
 const rangeSyncs = [
   bindRange("moduleScale", "moduleScale", (v) => v + "%"),
+  bindRange("moduleRound", "moduleRound", (v) => v + "%"),
   bindRange("logoPad", "logoPad", (v) => v.toFixed(1) + " mod"),
   bindRange("capSize", "capSize", (v) => v.toFixed(1) + " mod"),
   bindRange("frameT", "frameT", (v) => v.toFixed(2) + " mod"),
@@ -772,7 +781,6 @@ function bindColor(key) {
 function syncColorInputs() { for (const key of ["fg", "bg", "eye", "frameColor", "capColor"]) { $(key).value = S[key]; if (document.activeElement !== $(key + "Text")) $(key + "Text").value = S[key]; } }
 $("transparent").checked = S.transparent;
 $("transparent").addEventListener("change", (e) => { S.transparent = e.target.checked; render(); });
-$("eyeCenterSolid").addEventListener("change", (e) => { S.eyeCenterSolid = e.target.checked; render(); });
 $("eyeSame").checked = S.eyeSame;
 $("eyeSame").addEventListener("change", (e) => { S.eyeSame = e.target.checked; render(); });
 
@@ -814,21 +822,12 @@ function render() {
   $("eccHint").textContent = S.ecl + " · ~" + ECC[S.ecl].pct + "% recovery";
 
   // style-dependent controls
-  const cuttable = S.style !== "standard";
-  $("scaleField").hidden = !cuttable;
-  $("eyeModeField").hidden = !cuttable;
   $("eyeOuterField").hidden = eyeMode() === "separate";
-  $("eyeCenterSolidField").hidden = eyeMode() !== "separate";
-  $("eyeShapeRow").hidden = eyeMode() === "separate" && !S.eyeCenterSolid;
-  $("eyeCenterSolid").checked = !!S.eyeCenterSolid;
-  $("scaleNote").hidden = !(cuttable && S.moduleScale < 75);
-  const riskyEyes = eyeMode() === "separate" && !S.eyeCenterSolid;
-  $("eyeModeNote").className = riskyEyes ? "banner warn" : "note";
+  $("roundField").hidden = S.style !== "rounded";
+  $("scaleNote").hidden = S.moduleScale >= (S.style === "circles" ? 80 : 75);
   $("eyeModeNote").textContent = eyeMode() === "separate"
-    ? (riskyEyes
-      ? "Every eye module is a separate shape, so nothing falls out when cut. Scanners find a code by its eyes, and gaps in the 3×3 centers make that harder: in testing, codes with centers below about 95% often failed. Scan it with your phone before cutting, or keep the centers solid below. Solid centers are islands already, so they still cut cleanly."
-      : "The eye rings are separate modules and the 3×3 centers are solid. Both cut cleanly, and this scans reliably.")
-    : "Solid rings can't be laser cut: the center of each ring falls out.";
+    ? "Each eye frame is built from separate modules, so the material inside stays attached when cut."
+    : "A solid eye frame can't be laser cut: the material inside the ring falls out.";
   // frame controls
   $("frameControls").hidden = S.frame === "none";
   $("borderRow").hidden = !(S.frame === "border" || S.frame === "banner");
@@ -932,17 +931,13 @@ function updateMeta(Q) {
 
   // laser readiness
   const issues = [];
-  if (S.style === "standard") issues.push("Standard modules touch and merge, so enclosed light areas fall out. Use Offset or Circles.");
-  else {
-    if (S.moduleScale >= 98) issues.push("At 100% module size neighbouring modules touch. Lower it to leave material between them.");
-    if (eyeMode() === "solid") issues.push("Solid corner rings drop their centers. Switch corner eyes to Separate modules.");
-    else if (!S.eyeCenterSolid && S.moduleScale < 95) issues.push("Eye centers made of separate modules can be hard to scan. Test with your phone, or keep the centers solid.");
-  }
+  if (S.moduleScale >= 98) issues.push("At 100% module size neighbouring modules touch and merge, so enclosed areas fall out. Lower the module size to leave material between them.");
+  if (eyeMode() === "solid") issues.push("Solid eye frames drop the material inside them. Switch the eye frame to Separate modules.");
   if (S.frame === "border" || S.frame === "banner") issues.push("The border encloses the code, so the whole middle would fall out. Use Caption only or no frame.");
   if (S.logo && Q.logoK) issues.push("The logo is a picture. Trace it as vector shapes in your laser software before cutting.");
   if (S.unit !== "px" && modMm < 0.5) issues.push(`Modules are ${modMm.toFixed(2)} mm. Lasers lose about 0.1–0.2 mm to kerf, so make the code larger.`);
   const pill = $("laserPill"), list = $("laserIssues");
-  const blocking = issues.filter((x) => !/^The logo/.test(x) && !/^Modules are/.test(x) && !/^Eye centers/.test(x));
+  const blocking = issues.filter((x) => !/^The logo/.test(x) && !/^Modules are/.test(x));
   pill.className = "pill " + (blocking.length ? "bad" : issues.length ? "warn" : "ok");
   pill.textContent = blocking.length ? "Not laser-cuttable" : issues.length ? "Laser-cuttable with notes" : "Laser-cut ready";
   list.innerHTML = "";
