@@ -451,7 +451,7 @@ try {
     // settings saved by the older Standard/Offset styles
     if (S.style === "standard") { S.style = "squares"; S.moduleScale = 100; }
     else if (S.style === "offset") S.style = "squares";
-    if (!["squares", "rounded", "circles"].includes(S.style)) S.style = "circles";
+    if (!["squares", "rounded", "circles", "leaf", "plus", "fluid"].includes(S.style)) S.style = "circles";
     delete S.eyeCenterSolid;
     // below 65% codes failed even clean renders in testing, so the slider stops there
     S.moduleScale = Math.max(65, Math.min(100, +S.moduleScale || 85));
@@ -740,11 +740,25 @@ function squircle(cx, cy, a, steps) {
   return poly(pts);
 }
 const octagon = (x, y, w, c) => poly([[x + c, y], [x + w - c, y], [x + w, y + c], [x + w, y + w - c], [x + w - c, y + w], [x + c, y + w], [x, y + w - c], [x, y + c]]);
-function starPath(cx, cy, rOut, rIn, points) {
-  const pts = [];
-  for (let i = 0; i < points * 2; i++) { const r = i % 2 ? rIn : rOut, t = (i * Math.PI) / points; pts.push([cx + r * Math.sin(t), cy - r * Math.cos(t)]); }
-  return poly(pts);
+// Moves every edge of a clockwise polygon inward by t and joins them with sharp (mitred) corners,
+// so a ring built from an outline and its inset keeps the same thickness everywhere.
+function insetPolygon(pts, t) {
+  const n = pts.length, lines = [];
+  for (let i = 0; i < n; i++) {
+    const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % n], len = Math.hypot(x2 - x1, y2 - y1), dx = (x2 - x1) / len, dy = (y2 - y1) / len;
+    lines.push({ px: x1 - dy * t, py: y1 + dx * t, dx, dy });
+  }
+  return lines.map((b, i) => {
+    const a = lines[(i + n - 1) % n], den = a.dx * b.dy - a.dy * b.dx;
+    if (Math.abs(den) < 1e-9) return [b.px, b.py];
+    const k = ((b.px - a.px) * b.dy - (b.py - a.py) * b.dx) / den;
+    return [a.px + a.dx * k, a.py + a.dy * k];
+  });
 }
+// Outlines filling a w-wide box, clockwise: a plus (square with its corners cut away by c) and a hexagon pointing left and right.
+const plusOutline = (X, Y, w, c) => [[X + c, Y], [X + w - c, Y], [X + w - c, Y + c], [X + w, Y + c], [X + w, Y + w - c], [X + w - c, Y + w - c],
+  [X + w - c, Y + w], [X + c, Y + w], [X + c, Y + w - c], [X, Y + w - c], [X, Y + c], [X + c, Y + c]];
+const hexOutline = (X, Y, w) => [[X, Y + w / 2], [X + w / 4, Y], [X + 3 * w / 4, Y], [X + w, Y + w / 2], [X + 3 * w / 4, Y + w], [X + w / 4, Y + w]];
 // Radii by role: the corner pointing at the middle of the code (inner), the one pointing away (outer), and the other two.
 const roleRadii = (i, inner, outer, side) => { const r = [side, side, side, side]; r[[2, 3, 1][i]] = inner; r[[0, 1, 3][i]] = outer; return r; };
 
@@ -757,80 +771,56 @@ function ring(b, radii, holeRadii) {
 }
 const EYE_FRAMES = {
   square: { label: "Square", path: (b) => ring(b, Z4) },
-  rounded: { label: "Rounded", path: (b) => { const R = ringBox(b).ow * 0.28; return ring(b, [R, R, R, R]); } },
-  circle: { label: "Circle", path: (b) => { const R = ringBox(b).ow / 2; return ring(b, [R, R, R, R]); } },
   soft: { label: "Soft", path: (b) => ring(b, [0.9, 0.9, 0.9, 0.9]) },
-  leaf: { label: "Leaf", path: (b) => { const R = ringBox(b).ow * 0.45; return ring(b, [R, 0, R, 0]); } },
-  teardrop: { label: "Teardrop", path: (b) => { const R = ringBox(b).ow * 0.45; return ring(b, roleRadii(b.i, 0, R, R)); } },
+  rounded: { label: "Rounded", path: (b) => { const R = ringBox(b).ow * 0.28; return ring(b, [R, R, R, R]); } },
   squircle: { label: "Squircle", path: (b) => { const f = ringBox(b), cx = b.x + 3.5, cy = b.y + 3.5; return squircle(cx, cy, f.ow / 2, 64) + squircle(cx, cy, f.hw / 2, 64); } },
+  circle: { label: "Circle", path: (b) => { const R = ringBox(b).ow / 2; return ring(b, [R, R, R, R]); } },
+  teardrop: { label: "Teardrop", path: (b) => { const R = ringBox(b).ow * 0.45; return ring(b, roleRadii(b.i, 0, R, R)); } },
   octagon: { label: "Octagon", path: (b) => { const f = ringBox(b), c = f.ow * 0.24; return octagon(f.X, f.Y, f.ow, c) + octagon(f.X + f.th, f.Y + f.th, f.hw, Math.max(0, c - f.th * (2 - Math.SQRT2))); } },
-  thin: { label: "Thin", path: (b) => { const d = b.o + 0.2 * b.s, t = 0.6 * b.s, w = 7 - 2 * d; return rr4(b.x + d, b.y + d, w, w, Z4) + rr4(b.x + d + t, b.y + d + t, w - 2 * t, w - 2 * t, Z4); } },
-  double: { label: "Double", path: (b) => [0, 0.4, 0.6, 1].map((k) => { const d = b.o + k * b.s, w = 7 - 2 * d; return rr4(b.x + d, b.y + d, w, w, Z4); }).join("") },
-  split: { label: "Split", cuttable: true, path: (b) => {
-    const f = ringBox(b), g = 0.35, side = f.ow - 2 * f.th - 2 * g;
-    return rr4(f.X, f.Y, f.ow, f.th, Z4) + rr4(f.X, f.Y + f.ow - f.th, f.ow, f.th, Z4) + rr4(f.X, f.Y + f.th + g, f.th, side, Z4) + rr4(f.X + f.ow - f.th, f.Y + f.th + g, f.th, side, Z4);
-  } },
-  brackets: { label: "Brackets", cuttable: true, path: (b) => {
-    const f = ringBox(b), a = 2.2, t = f.th, X = f.X, Y = f.Y, W = f.ow;
-    return [[X, Y, a, t], [X, Y + t, t, a - t], [X + W - a, Y, a, t], [X + W - t, Y + t, t, a - t],
-      [X, Y + W - t, a, t], [X, Y + W - a, t, a - t], [X + W - a, Y + W - t, a, t], [X + W - t, Y + W - a, t, a - t]].map(([x, y, w, h]) => rr4(x, y, w, h, Z4)).join("");
-  } },
+  hexagon: { label: "Hexagon", path: (b) => { const f = ringBox(b), out = hexOutline(f.X, f.Y, f.ow); return poly(out) + poly(insetPolygon(out, f.th)); } },
   diamond: { label: "Diamond", path: (b) => {
+    // one module thick along the middle row and column, where scanners measure the eye
     const cx = b.x + 3.5, cy = b.y + 3.5, dia = (r) => poly([[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]);
     return dia(3.5 - b.o) + dia(2.5 + b.o);
   } },
-  roundOut: { label: "Round outside", path: (b) => { const R = ringBox(b).ow * 0.28; return ring(b, [R, R, R, R], Z4); } },
-  roundIn: { label: "Round inside", path: (b) => { const R = ringBox(b).hw * 0.3; return ring(b, Z4, [R, R, R, R]); } },
-  modules: { label: "Modules", cuttable: true, cells: true }
+  plus: { label: "Plus", path: (b) => { const f = ringBox(b), out = plusOutline(f.X, f.Y, f.ow, f.ow * 0.215); return poly(out) + poly(insetPolygon(out, f.th)); } }
 };
 
 // Eye centers: the solid 3x3 block in the middle of each eye. Filled non-zero, so overlapping parts merge.
+// reach = how far the shape extends diagonally (largest |x| + |y| from the eye's middle, in modules, at full module size);
+// a diamond frame's hole only reaches 2.5, so wider centers poke into its ring.
 function centerBox(b) { const w = 3 - 2 * b.o; return { X: b.x + 2 + b.o, Y: b.y + 2 + b.o, w, cx: b.x + 3.5, cy: b.y + 3.5 }; }
 const EYE_CENTERS = {
-  square: { label: "Square", path: (b) => { const c = centerBox(b); return rr4(c.X, c.Y, c.w, c.w, Z4); } },
-  rounded: { label: "Rounded", path: (b) => { const c = centerBox(b), R = c.w * 0.3; return rr4(c.X, c.Y, c.w, c.w, [R, R, R, R]); } },
-  circle: { label: "Circle", path: (b) => { const c = centerBox(b); return circleAt(c.cx, c.cy, c.w / 2); } },
-  soft: { label: "Soft", path: (b) => { const c = centerBox(b), R = c.w * 0.15; return rr4(c.X, c.Y, c.w, c.w, [R, R, R, R]); } },
-  leaf: { label: "Leaf", path: (b) => { const c = centerBox(b), R = c.w * 0.5; return rr4(c.X, c.Y, c.w, c.w, [R, 0, R, 0]); } },
-  teardrop: { label: "Teardrop", path: (b) => { const c = centerBox(b), R = c.w * 0.5; return rr4(c.X, c.Y, c.w, c.w, roleRadii(b.i, 0, R, R)); } },
-  diamond: { label: "Diamond", path: (b) => { const c = centerBox(b); return poly([[c.cx, c.Y], [c.X + c.w, c.cy], [c.cx, c.Y + c.w], [c.X, c.cy]]); } },
-  spark: { label: "Spark", path: (b) => { const c = centerBox(b); return starPath(c.cx, c.cy, c.w / 2, c.w * 0.175, 4); } },
-  star: { label: "Star", path: (b) => { const c = centerBox(b); return starPath(c.cx, c.cy + c.w * 0.05, c.w * 0.53, c.w * 0.24, 5); } },
-  plus: { label: "Plus", path: (b) => { const c = centerBox(b), a = c.w * 0.42; return rr4(c.X, c.cy - a / 2, c.w, a, Z4) + rr4(c.cx - a / 2, c.Y, a, c.w, Z4); } },
-  octagon: { label: "Octagon", path: (b) => { const c = centerBox(b); return octagon(c.X, c.Y, c.w, c.w * 0.29); } },
-  squircle: { label: "Squircle", path: (b) => { const c = centerBox(b); return squircle(c.cx, c.cy, c.w / 2, 48); } },
-  heart: { label: "Heart", path: (b) => {
-    const c = centerBox(b), P = (u, v) => `${fx(c.X + u * c.w)} ${fx(c.Y + (v + 0.04) * c.w)}`;
-    return `M${P(.5, .92)}C${P(.18, .7)} ${P(0, .5)} ${P(0, .3)}C${P(0, .12)} ${P(.15, 0)} ${P(.3, 0)}C${P(.4, 0)} ${P(.47, .06)} ${P(.5, .14)}` +
-      `C${P(.53, .06)} ${P(.6, 0)} ${P(.7, 0)}C${P(.85, 0)} ${P(1, .12)} ${P(1, .3)}C${P(1, .5)} ${P(.82, .7)} ${P(.5, .92)}Z`;
-  } },
-  flower: { label: "Flower", path: (b) => {
-    const c = centerBox(b), rp = c.w * 0.27, d = c.w / 2 - rp;
-    return circleAt(c.cx - d, c.cy, rp) + circleAt(c.cx + d, c.cy, rp) + circleAt(c.cx, c.cy - d, rp) + circleAt(c.cx, c.cy + d, rp) + circleAt(c.cx, c.cy, c.w * 0.25);
-  } },
-  hexagon: { label: "Hexagon", path: (b) => {
+  square: { label: "Square", reach: 3, path: (b) => { const c = centerBox(b); return rr4(c.X, c.Y, c.w, c.w, Z4); } },
+  soft: { label: "Soft", reach: 2.74, path: (b) => { const c = centerBox(b), R = c.w * 0.15; return rr4(c.X, c.Y, c.w, c.w, [R, R, R, R]); } },
+  rounded: { label: "Rounded", reach: 2.47, path: (b) => { const c = centerBox(b), R = c.w * 0.3; return rr4(c.X, c.Y, c.w, c.w, [R, R, R, R]); } },
+  squircle: { label: "Squircle", reach: 2.52, path: (b) => { const c = centerBox(b); return squircle(c.cx, c.cy, c.w / 2, 48); } },
+  circle: { label: "Circle", reach: 2.12, path: (b) => { const c = centerBox(b); return circleAt(c.cx, c.cy, c.w / 2); } },
+  teardrop: { label: "Teardrop", reach: 3, path: (b) => { const c = centerBox(b), R = c.w * 0.5; return rr4(c.X, c.Y, c.w, c.w, roleRadii(b.i, 0, R, R)); } },
+  octagon: { label: "Octagon", reach: 2.13, path: (b) => { const c = centerBox(b); return octagon(c.X, c.Y, c.w, c.w * 0.29); } },
+  hexagon: { label: "Hexagon", reach: 2.05, path: (b) => {
     const c = centerBox(b), t = c.w * 0.067;
     return poly([[c.X, c.cy], [c.X + c.w * 0.25, c.Y + t], [c.X + c.w * 0.75, c.Y + t], [c.X + c.w, c.cy], [c.X + c.w * 0.75, c.Y + c.w - t], [c.X + c.w * 0.25, c.Y + c.w - t]]);
   } },
-  dots: { label: "Dots", path: (b) => { let d = ""; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) d += circleAt(b.x + 2.5 + c, b.y + 2.5 + r, 0.42 * b.s); return d; } }
+  diamond: { label: "Diamond", reach: 1.5, path: (b) => { const c = centerBox(b); return poly([[c.cx, c.Y], [c.X + c.w, c.cy], [c.cx, c.Y + c.w], [c.X, c.cy]]); } },
+  plus: { label: "Plus", reach: 2.13, path: (b) => { const c = centerBox(b), a = c.w * 0.42; return rr4(c.X, c.cy - a / 2, c.w, a, Z4) + rr4(c.cx - a / 2, c.Y, a, c.w, Z4); } }
 };
 
-// Module styles. cell() draws one module; "runs" styles join neighbours in a row or column; "fluid" joins them both ways.
+// Module styles. cell() draws one module; "fluid" joins neighbouring modules into blobs.
 const MODULE_STYLES = {
   squares: { label: "Squares", desc: "Square modules", cell: (x, y, s, o) => rr4(x + o, y + o, s, s, Z4) },
   rounded: { label: "Rounded", desc: "Rounded corners", cell: (x, y, s, o) => { const R = s * S.moduleRound / 100; return rr4(x + o, y + o, s, s, [R, R, R, R]); } },
   circles: { label: "Circles", desc: "Round dots", cell: (x, y, s) => circleAt(x + 0.5, y + 0.5, s / 2) },
-  diamonds: { label: "Diamonds", desc: "Turned squares", cell: (x, y, s, o) => poly([[x + 0.5, y + o], [x + 1 - o, y + 0.5], [x + 0.5, y + 1 - o], [x + o, y + 0.5]]) },
   leaf: { label: "Leaf", desc: "Two round corners", cell: (x, y, s, o) => rr4(x + o, y + o, s, s, [s / 2, 0, s / 2, 0]) },
   plus: { label: "Plus", desc: "Small crosses", cell: (x, y, s, o) => { const a = s * 0.45; return rr4(x + o, y + 0.5 - a / 2, s, a, Z4) + rr4(x + 0.5 - a / 2, y + o, a, s, Z4); } },
-  sparks: { label: "Sparks", desc: "Four-point stars", cell: (x, y, s) => starPath(x + 0.5, y + 0.5, s / 2, s * 0.17, 4) },
-  hpills: { label: "Lines", desc: "Joined across", runs: "h", cell: (x, y, s) => circleAt(x + 0.5, y + 0.5, s / 2) },
-  vpills: { label: "Columns", desc: "Joined down", runs: "v", cell: (x, y, s) => circleAt(x + 0.5, y + 0.5, s / 2) },
   fluid: { label: "Fluid", desc: "Joined blobs", fluid: true, cell: (x, y, s, o) => { const R = s * 0.35; return rr4(x + o, y + o, s, s, [R, R, R, R]); } }
 };
-// Shapes offered in the pickers. The rest of the library are candidate designs kept for testing.
-const ENABLED = { styles: ["squares", "rounded", "circles"], frames: ["square", "rounded", "circle"], centers: ["square", "rounded", "circle"] };
+// Eye shapes picked when a module style is chosen (frame, center); they can be changed afterwards.
+const STYLE_EYES = { squares: ["square", "square"], rounded: ["rounded", "rounded"], circles: ["rounded", "rounded"], leaf: ["teardrop", "teardrop"], plus: ["plus", "plus"], fluid: ["rounded", "rounded"] };
 const styleDef = () => MODULE_STYLES[S.style] || MODULE_STYLES.squares;
+// saved settings may name shapes that no longer exist
+if (!EYE_FRAMES[S.eyeOuter]) S.eyeOuter = "square";
+if (!EYE_CENTERS[S.eyeInner]) S.eyeInner = "square";
 
 // Path for all data modules; dark(r, c) says whether a module is drawn there.
 function modulesPath(n, dark, styleKey, s) {
@@ -839,18 +829,6 @@ function modulesPath(n, dark, styleKey, s) {
   if (styleKey === "squares" && s >= 1) {
     // full squares as merged runs, so no hairline seams show between neighbours
     for (let r = 0; r < n; r++) { let c = 0; while (c < n) { if (dark(r, c)) { let e = c; while (e < n && dark(r, e)) e++; d += `M${c} ${r}h${e - c}v1h${c - e}z`; c = e; } else c++; } }
-  } else if (st.runs) {
-    const across = st.runs === "h", R = s / 2;
-    for (let a = 0; a < n; a++) {
-      let p = 0;
-      const on = (q) => (across ? dark(a, q) : dark(q, a));
-      while (p < n) {
-        if (!on(p)) { p++; continue; }
-        let e = p; while (e < n && on(e)) e++;
-        d += across ? rr4(p + o, a + o, e - p - 2 * o, s, [R, R, R, R]) : rr4(a + o, p + o, s, e - p - 2 * o, [R, R, R, R]);
-        p = e;
-      }
-    }
   } else if (st.fluid) {
     // full-size cells, rounded only at corners with no neighbour on either side
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (dark(r, c)) {
@@ -923,7 +901,7 @@ function buildSVG(Q, forExport) {
   const frameDef = EYE_FRAMES[S.eyeOuter] || EYE_FRAMES.square, centerDef = EYE_CENTERS[S.eyeInner] || EYE_CENTERS.square;
   [[0, 0], [0, n - 7], [n - 7, 0]].forEach(([R, C], i) => {
     const b = { x: C, y: R, o, s, i };
-    if (eyeMode() === "separate" || frameDef.cells) {
+    if (eyeMode() === "separate") {
       // outer ring drawn as separate modules in the module style
       for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++)
         if ((r === 0 || r === 6 || c === 0 || c === 6) && m[R + r][C + c]) frames += cell(C + c, R + r);
@@ -1030,11 +1008,7 @@ function styleIcon(key) {
   const pat = [[1, 1, 0], [0, 1, 1], [1, 0, 1]], st = MODULE_STYLES[key];
   return iconSvg("-0.2 -0.2 3.4 3.4", modulesPath(3, (r, c) => !!pat[r][c], key, st.fluid ? 1 : 0.84));
 }
-function frameIcon(key) {
-  const def = EYE_FRAMES[key];
-  if (def.cells) { let d = ""; for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (r === 0 || r === 6 || c === 0 || c === 6) d += circleAt(c + 0.5, r + 0.5, 0.4); return iconSvg("-0.3 -0.3 7.6 7.6", d); }
-  return iconSvg("-0.3 -0.3 7.6 7.6", def.path({ x: 0, y: 0, o: 0, s: 1, i: 0 }), true);
-}
+const frameIcon = (key) => iconSvg("-0.3 -0.3 7.6 7.6", EYE_FRAMES[key].path({ x: 0, y: 0, o: 0, s: 1, i: 0 }), true);
 const centerIcon = (key) => iconSvg("1.85 1.85 3.3 3.3", EYE_CENTERS[key].path({ x: 0, y: 0, o: 0, s: 1, i: 0 }));
 // small icon cards with labels (eye frames, eye centers, gradient directions)
 function shapePicker(id, items, getVal, setVal) {
@@ -1050,14 +1024,13 @@ function shapePicker(id, items, getVal, setVal) {
 }
 
 // module style cards
-for (const key of ENABLED.styles) {
+for (const key of Object.keys(MODULE_STYLES)) {
   const st = MODULE_STYLES[key], b = document.createElement("button");
   b.type = "button"; b.className = "style-card"; b.dataset.v = key;
   b.innerHTML = styleIcon(key) + `<b>${escXml(st.label)}</b><span>${escXml(st.desc)}</span>`;
   b.addEventListener("click", () => {
     S.style = key;
-    if (key === "squares") { S.eyeOuter = "square"; S.eyeInner = "square"; }
-    else { S.eyeOuter = "rounded"; S.eyeInner = "rounded"; }
+    [S.eyeOuter, S.eyeInner] = STYLE_EYES[key] || ["square", "square"];
     syncSegments(); render();
   });
   $("styleCards").appendChild(b);
@@ -1065,8 +1038,8 @@ for (const key of ENABLED.styles) {
 segs.push([$("styleCards"), () => S.style]);
 
 segment("eyeMode", [["solid", "Solid shapes"], ["separate", "Separate modules"]], () => S.eyeMode, (v) => S.eyeMode = v);
-shapePicker("eyeOuter", ENABLED.frames.map((k) => [k, EYE_FRAMES[k].label, frameIcon(k)]), () => S.eyeOuter, (v) => S.eyeOuter = v);
-shapePicker("eyeInner", ENABLED.centers.map((k) => [k, EYE_CENTERS[k].label, centerIcon(k)]), () => S.eyeInner, (v) => S.eyeInner = v);
+shapePicker("eyeOuter", Object.keys(EYE_FRAMES).map((k) => [k, EYE_FRAMES[k].label, frameIcon(k)]), () => S.eyeOuter, (v) => S.eyeOuter = v);
+shapePicker("eyeInner", Object.keys(EYE_CENTERS).map((k) => [k, EYE_CENTERS[k].label, centerIcon(k)]), () => S.eyeInner, (v) => S.eyeInner = v);
 segment("fillMode", [["solid", "Solid"], ["gradient", "Gradient"]], () => S.fillMode, (v) => S.fillMode = v);
 shapePicker("gradDir", GRAD_DIRS.map(([k, label]) => [k, label, `<i class="swatch" data-dir="${k}"></i>`]), () => S.gradDir, (v) => S.gradDir = v);
 segment("ecl", Object.keys(ECC).map((l) => [l, l, "~" + ECC[l].pct + "%"]), () => S.ecl, (v) => S.ecl = v);
@@ -1391,12 +1364,12 @@ function showChecks(pill, list, items, labels, okText) {
 const SCAN = {
   // Module size (%) per style and density: [fails below, risky below]. Denser codes need fuller modules.
   minScale: [
-    { maxV: 4, squares: [65, 70], rounded: [65, 70], circles: [65, 75] },
-    { maxV: 9, squares: [65, 70], rounded: [65, 70], circles: [70, 75] },
-    { maxV: 14, squares: [75, 80], rounded: [75, 85], circles: [80, 90] },
-    { maxV: 19, squares: [80, 85], rounded: [80, 85], circles: [85, 90] },
-    { maxV: 24, squares: [90, 95], rounded: [85, 90], circles: [90, 95] },
-    { maxV: 40, squares: [95, 100], rounded: [95, 100], circles: [95, 101] }
+    { maxV: 4, squares: [65, 70], rounded: [65, 70], circles: [65, 75], leaf: [65, 70], plus: [65, 75] },
+    { maxV: 9, squares: [65, 70], rounded: [65, 70], circles: [70, 75], leaf: [70, 75], plus: [70, 75] },
+    { maxV: 14, squares: [75, 80], rounded: [75, 85], circles: [80, 90], leaf: [85, 90], plus: [80, 90] },
+    { maxV: 19, squares: [80, 85], rounded: [80, 85], circles: [85, 90], leaf: [90, 95], plus: [85, 90] },
+    { maxV: 24, squares: [90, 95], rounded: [85, 90], circles: [90, 95], leaf: [90, 95], plus: [90, 95] },
+    { maxV: 40, squares: [95, 100], rounded: [95, 100], circles: [95, 101], leaf: [95, 100], plus: [95, 101] }
   ],
   // contrast ratio [fails below, risky below]: full-size modules tolerate less contrast than gapped ones
   contrastFull: [2.2, 3], contrastGapped: [2.8, 3.5],
@@ -1409,7 +1382,8 @@ const SCAN = {
 const fullModules = () => (S.style === "squares" && moduleScale() >= 0.95) || !!styleDef().fluid;
 // module size against density: denser codes need fuller modules
 function moduleSizeCheck(Q) {
-  // styles without measured thresholds yet use the circles row, the strictest one
+  // fluid modules always fill their cells, so module size doesn't apply
+  if (styleDef().fluid) return null;
   const band = SCAN.minScale.find((b) => Q.v <= b.maxV), [badBelow, warnBelow] = band[S.style] || band.circles;
   const styleName = styleDef().label, sc = Math.round(moduleScale() * 100);
   if (sc < badBelow) return { level: "bad", text: `Modules at ${sc}% are too small for a code this dense (version ${Q.v}), and scanners often can't read it. Use at least ${Math.min(100, warnBelow)}% with ${styleName}, or shorten the content.` };
@@ -1452,6 +1426,13 @@ function scanChecks(Q, L, modMm) {
 
   const ms = moduleSizeCheck(Q);
   if (ms) out.push(ms);
+  // eye shape combinations that tested badly
+  if (eyeMode() === "separate" && S.style === "plus")
+    bad("An eye frame built from plus-shaped modules doesn't read as an eye, so scanners can't find the code. Use solid eye frames with Plus modules. For laser cutting, use Squares, Rounded, Circles or Leaf.");
+  if (eyeMode() === "solid" && S.eyeOuter === "diamond") {
+    const o = (1 - moduleScale()) / 2, reach = (EYE_CENTERS[S.eyeInner] || EYE_CENTERS.square).reach * (1.5 - o) / 1.5;
+    if (reach > 2.5 + o - 0.02) warn(`The ${EYE_CENTERS[S.eyeInner].label.toLowerCase()} eye center pokes into the diamond frame, which makes the eyes harder for scanners to find. Diamond, Circle, Plus, Octagon and Hexagon centers fit inside it.`);
+  }
   out.push(...colorChecks());
 
   // logo
@@ -1508,7 +1489,7 @@ function laserChecks(Q, modMm) {
     else if (web < LASER.webWarn) warn(`${web.toFixed(2)} mm of material between modules is fragile in wood and card. Aim for at least ${LASER.webWarn} mm: make the code bigger or lower the module size.`);
     if (hole < LASER.holeWarn) warn(`The holes are only ${hole.toFixed(2)} mm across, so they may not cut cleanly. Make the code bigger.`);
   }
-  if (eyeMode() === "solid" && !(EYE_FRAMES[S.eyeOuter] || {}).cuttable) bad("Solid eye frames drop the material inside them. Switch the eye frame to Separate modules.");
+  if (eyeMode() === "solid") bad("Solid eye frames drop the material inside them. Switch the eye frame to Separate modules.");
   if (frameMode() === "border" || frameMode() === "banner") bad("The border encloses the code, so the whole middle would fall out. Use Caption only or no frame.");
   if (frameMode() === "caption" && /[ABDOPQRabdegopq04689@&%]/.test(S.caption))
     warn("Letters such as O, A and B have enclosed centers that fall out when cut. Use a stencil font, or engrave the caption instead of cutting it.");
@@ -1574,7 +1555,7 @@ $("dlPng").addEventListener("click", () => {
 
 // expose for testing
 window.__qr = { get state() { return S; }, get current() { return current; }, buildSVG, buildPayload, render, logoLimits, logoLoad, codeLayout, functionMask, ECC, RS_BLOCKS,
-  MODULE_STYLES, EYE_FRAMES, EYE_CENTERS, ENABLED, modulesPath, styleIcon, frameIcon, centerIcon, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W), laserChecks: () => current && laserChecks(current, physical() / layout(current.n).W) };
+  MODULE_STYLES, EYE_FRAMES, EYE_CENTERS, STYLE_EYES, modulesPath, styleIcon, frameIcon, centerIcon, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W), laserChecks: () => current && laserChecks(current, physical() / layout(current.n).W) };
 
 buildFields();
 render();

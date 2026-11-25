@@ -31,7 +31,10 @@
     <li><b>resolution</b>: PNGs need about 3 px per module for full squares and 4–5 for gapped styles.</li>
     <li><b>content</b>: UTF-8 text and every content type decode exactly; byte capacity matches the standard at all levels.</li>
     <li><b>validate</b>: the generator's own verdict against measured results; nothing it calls fine failed, and nothing it calls likely to fail scanned well.</li>
-    <li><b>shapes</b>: candidate eye frames, eye centers and module styles. Thin, Double and Brackets frames fail; Diamond frames are a little weaker. Star, Heart and Dots centers fail and Spark is weak. Spark modules are weak; Diamond and Column modules dip at medium density. The rest scan like the plain design.</li>
+    <li><b>shapes</b>: candidate eye frames, eye centers and module styles. Thin, Double and Brackets frames failed; Star, Heart and Dots centers failed and Spark was weak; Spark modules were weak. Those were left out. The kept shapes scan like the plain design, with these exceptions, all handled by scan checks:
+      a Diamond frame with a center that pokes into its ring (Square, Soft, Squircle, Teardrop) is weaker and once failed outright;
+      Plus modules with "Separate modules" eye frames always fail;
+      Leaf modules failed at 80% on version 13, so they need 85% there.</li>
     <li><b>gradients</b>: a gradient always scanned at least as well as a solid fill in its lighter-end color, so the generator judges contrast by the lighter end. With a very light end, only the diagonal direction survived, because it puts the light end in the corner without an eye.</li>
   </ul>
 </details>
