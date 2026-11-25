@@ -89,7 +89,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font: inherit; font-size: 13px; font-weight: 500; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+/* as wide as its buttons, never stretched to fill the row */
+.seg { display: inline-flex; flex-wrap: wrap; width: fit-content; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
 .seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--ink); padding: 7px 12px; cursor: pointer; border-right: 1px solid var(--line); }
 .seg button:last-child { border-right: 0; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
@@ -561,8 +562,7 @@ try {
     if (S.style === "leaf") S.style = "rounded";
     if (!["squares", "rounded", "circles", "fluid"].includes(S.style)) S.style = "circles";
     // before the eye frame had its own module shape, separate frames used the data modules' shape
-    // (from the saved style, so a saved Leaf design keeps Leaf frame modules)
-    if (!saved.eyeRingStyle) S.eyeRingStyle = ["squares", "rounded", "circles", "leaf"].includes(saved.style) ? saved.style : "squares";
+    if (!saved.eyeRingStyle) S.eyeRingStyle = ["squares", "rounded", "circles"].includes(S.style) ? S.style : "squares";
     delete S.eyeCenterSolid;
     // below 65% codes failed even clean renders in testing, so the slider stops there
     S.moduleScale = Math.max(65, Math.min(100, +S.moduleScale || 85));
@@ -878,24 +878,23 @@ function rr4(x, y, w, h, radii) {
 }
 const poly = (pts) => "M" + pts.map(([x, y]) => `${fx(x)} ${fx(y)}`).join("L") + "Z";
 const circleAt = (cx, cy, r) => rr4(cx - r, cy - r, 2 * r, 2 * r, [r, r, r, r]);
-const octagon = (x, y, w, c) => poly([[x + c, y], [x + w - c, y], [x + w, y + c], [x + w, y + w - c], [x + w - c, y + w], [x + c, y + w], [x, y + w - c], [x, y + c]]);
-// Moves every edge of a clockwise polygon inward by t and joins them with sharp (mitred) corners,
-// so a ring built from an outline and its inset keeps the same thickness everywhere.
-function insetPolygon(pts, t) {
-  const n = pts.length, lines = [];
-  for (let i = 0; i < n; i++) {
-    const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % n], len = Math.hypot(x2 - x1, y2 - y1), dx = (x2 - x1) / len, dy = (y2 - y1) / len;
-    lines.push({ px: x1 - dy * t, py: y1 + dx * t, dx, dy });
-  }
-  return lines.map((b, i) => {
-    const a = lines[(i + n - 1) % n], den = a.dx * b.dy - a.dy * b.dx;
-    if (Math.abs(den) < 1e-9) return [b.px, b.py];
-    const k = ((b.px - a.px) * b.dy - (b.py - a.py) * b.dx) / den;
-    return [a.px + a.dx * k, a.py + a.dy * k];
-  });
-}
-// Outline of a hexagon pointing left and right, filling a w-wide box, clockwise.
-const hexOutline = (X, Y, w) => [[X, Y + w / 2], [X + w / 4, Y], [X + 3 * w / 4, Y], [X + w, Y + w / 2], [X + 3 * w / 4, Y + w], [X + w / 4, Y + w]];
+// Regular octagon filling a w-wide box: the corners are cut so all eight sides are equal, w / (1 + √2) long.
+const octagon = (x, y, w) => {
+  const c = w / (2 + Math.SQRT2);
+  return poly([[x + c, y], [x + w - c, y], [x + w, y + c], [x + w, y + w - c], [x + w - c, y + w], [x + c, y + w], [x, y + w - c], [x, y + c]]);
+};
+// Regular polygon with k corners on a circle of radius r around (cx, cy); the first corner is at angle deg
+// (degrees, clockwise from pointing right).
+const regularPolygon = (cx, cy, r, k, deg) => poly(Array.from({ length: k }, (_, j) => {
+  const t = (deg + j * 360 / k) * Math.PI / 180;
+  return [cx + r * Math.cos(t), cy + r * Math.sin(t)];
+}));
+// Regular hexagons are turned so a corner points at the middle of the code (and one out to the corner). Turned that way,
+// a hexagon's sides cross the middle row and column at the same distance, so it can reach the eye's edge in all four
+// directions, which is where scanners measure the module size. Flat-topped, a regular hexagon is 15% wider than tall,
+// and both sizes tried that way (as tall as the eye, or as wide) failed to scan.
+const HEX_TURN = [45, 135, 315];                                  // first corner, per eye: top-left, top-right, bottom-left
+const HEX_R = Math.cos(Math.PI / 12) / Math.cos(Math.PI / 6);     // corner radius for a half-width of 1 (about 1.115)
 // Radii by role: the corner pointing at the middle of the code (inner), the one pointing away (outer), and the other two.
 const roleRadii = (i, inner, outer, side) => { const r = [side, side, side, side]; r[[2, 3, 1][i]] = inner; r[[0, 1, 3][i]] = outer; return r; };
 
@@ -914,8 +913,13 @@ const EYE_FRAMES = {
   teardrop: { label: "Teardrop", path: (b) => { const R = ringBox(b).ow * 0.45; return ring(b, roleRadii(b.i, 0, R, R)); } },
   // sharp corners point at the middle of the code and out to the corner; the other two are round
   leaf: { label: "Leaf", path: (b) => { const R = ringBox(b).ow * 0.45; return ring(b, roleRadii(b.i, 0, 0, R)); } },
-  octagon: { label: "Octagon", path: (b) => { const f = ringBox(b), c = f.ow * 0.24; return octagon(f.X, f.Y, f.ow, c) + octagon(f.X + f.th, f.Y + f.th, f.hw, Math.max(0, c - f.th * (2 - Math.SQRT2))); } },
-  hexagon: { label: "Hexagon", path: (b) => { const f = ringBox(b), out = hexOutline(f.X, f.Y, f.ow); return poly(out) + poly(insetPolygon(out, f.th)); } },
+  // regular octagons inside and out, so the ring is one module thick on all eight sides
+  octagon: { label: "Octagon", path: (b) => { const f = ringBox(b); return octagon(f.X, f.Y, f.ow) + octagon(f.X + f.th, f.Y + f.th, f.hw); } },
+  // regular hexagons that cross the middle row and column 3.5 modules out (the ring) and 2.5 out (the hole), like a square eye
+  hexagon: { label: "Hexagon", path: (b) => {
+    const f = ringBox(b), cx = f.X + f.ow / 2, cy = f.Y + f.ow / 2;
+    return regularPolygon(cx, cy, f.ow / 2 * HEX_R, 6, HEX_TURN[b.i]) + regularPolygon(cx, cy, f.hw / 2 * HEX_R, 6, HEX_TURN[b.i]);
+  } },
   diamond: { label: "Diamond", path: (b) => {
     // one module thick along the middle row and column, where scanners measure the eye
     const cx = b.x + 3.5, cy = b.y + 3.5, dia = (r) => poly([[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]);
@@ -934,11 +938,9 @@ const EYE_CENTERS = {
   circle: { label: "Circle", reach: 2.12, path: (b) => { const c = centerBox(b); return circleAt(c.cx, c.cy, c.w / 2); } },
   teardrop: { label: "Teardrop", reach: 3, path: (b) => { const c = centerBox(b), R = c.w * 0.5; return rr4(c.X, c.Y, c.w, c.w, roleRadii(b.i, 0, R, R)); } },
   leaf: { label: "Leaf", reach: 3, path: (b) => { const c = centerBox(b), R = c.w * 0.5; return rr4(c.X, c.Y, c.w, c.w, roleRadii(b.i, 0, 0, R)); } },
-  octagon: { label: "Octagon", reach: 2.13, path: (b) => { const c = centerBox(b); return octagon(c.X, c.Y, c.w, c.w * 0.29); } },
-  hexagon: { label: "Hexagon", reach: 2.05, path: (b) => {
-    const c = centerBox(b), t = c.w * 0.067;
-    return poly([[c.X, c.cy], [c.X + c.w * 0.25, c.Y + t], [c.X + c.w * 0.75, c.Y + t], [c.X + c.w, c.cy], [c.X + c.w * 0.75, c.Y + c.w - t], [c.X + c.w * 0.25, c.Y + c.w - t]]);
-  } },
+  octagon: { label: "Octagon", reach: 2.12, path: (b) => { const c = centerBox(b); return octagon(c.X, c.Y, c.w); } },
+  // regular hexagon as wide as the center (3 modules), so a little shorter than it
+  hexagon: { label: "Hexagon", reach: 2.37, path: (b) => { const c = centerBox(b); return regularPolygon(c.cx, c.cy, c.w / 2 * HEX_R, 6, HEX_TURN[b.i]); } },
   diamond: { label: "Diamond", reach: 1.5, path: (b) => { const c = centerBox(b); return poly([[c.cx, c.Y], [c.X + c.w, c.cy], [c.cx, c.Y + c.w], [c.X, c.cy]]); } }
 };
 
@@ -950,12 +952,7 @@ const MODULE_STYLES = {
   fluid: { label: "Fluid", fluid: true, cell: (x, y, s, o) => { const R = s * 0.35; return rr4(x + o, y + o, s, s, [R, R, R, R]); } }
 };
 // Module shapes an eye frame can be built from when it's made of separate modules (fluid would join them back into one ring).
-// Leaf is offered for eye frames only, not for the data modules.
-const RING_MODULES = {
-  squares: MODULE_STYLES.squares, rounded: MODULE_STYLES.rounded, circles: MODULE_STYLES.circles,
-  leaf: { label: "Leaf", cell: (x, y, s, o) => rr4(x + o, y + o, s, s, [s / 2, 0, s / 2, 0]) }
-};
-const RING_STYLES = Object.keys(RING_MODULES);
+const RING_STYLES = ["squares", "rounded", "circles"];
 // Eye shapes picked when a module style is chosen (frame, center); they can be changed afterwards.
 const STYLE_EYES = { squares: ["square", "square"], rounded: ["rounded", "rounded"], circles: ["rounded", "rounded"], fluid: ["rounded", "rounded"] };
 const styleDef = () => MODULE_STYLES[S.style] || MODULE_STYLES.squares;
@@ -963,6 +960,7 @@ const styleDef = () => MODULE_STYLES[S.style] || MODULE_STYLES.squares;
 const DROPPED_EYES = { squircle: "soft", plus: "square" };
 if (!EYE_FRAMES[S.eyeOuter]) S.eyeOuter = DROPPED_EYES[S.eyeOuter] || "square";
 if (!EYE_CENTERS[S.eyeInner]) S.eyeInner = DROPPED_EYES[S.eyeInner] || "square";
+if (S.eyeRingStyle === "leaf") S.eyeRingStyle = "rounded";
 if (!RING_STYLES.includes(S.eyeRingStyle)) S.eyeRingStyle = RING_STYLES.includes(S.style) ? S.style : "squares";
 
 // Path for all data modules; dark(r, c) says whether a module is drawn there.
@@ -1049,7 +1047,7 @@ function buildSVG(Q, forExport, gid = "qrfill") {
     const b = { x: C, y: R, o, s, i };
     if (eyeMode() === "separate") {
       // outer ring drawn as separate modules, in a module shape chosen apart from the data modules
-      const ringCell = (RING_MODULES[S.eyeRingStyle] || RING_MODULES.squares).cell;
+      const ringCell = (MODULE_STYLES[S.eyeRingStyle] || MODULE_STYLES.squares).cell;
       for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++)
         if ((r === 0 || r === 6 || c === 0 || c === 6) && m[R + r][C + c]) frames += ringCell(C + c, R + r, s, o);
     } else frames += frameDef.path(b);
@@ -1288,7 +1286,7 @@ const centerIcon = (key) => iconSvg("1.85 1.85 3.3 3.3", EYE_CENTERS[key].path({
 // an eye frame built from separate modules of one shape: a small 4×4 ring, so each module stays big enough to read
 function ringIcon(key) {
   let d = "";
-  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (r === 0 || r === 3 || c === 0 || c === 3) d += RING_MODULES[key].cell(c, r, 0.84, 0.08);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (r === 0 || r === 3 || c === 0 || c === 3) d += MODULE_STYLES[key].cell(c, r, 0.84, 0.08);
   return iconSvg("-0.2 -0.2 4.4 4.4", d);
 }
 // small icon cards with labels (module styles, eye frames, eye centers, gradient directions)
@@ -1313,7 +1311,7 @@ shapePicker("styleCards", Object.keys(MODULE_STYLES).map((k) => [k, MODULE_STYLE
 segment("eyeMode", [["solid", "Solid shapes"], ["separate", "Separate modules"]], () => S.eyeMode, (v) => S.eyeMode = v);
 shapePicker("eyeOuter", Object.keys(EYE_FRAMES).map((k) => [k, EYE_FRAMES[k].label, frameIcon(k)]), () => S.eyeOuter, (v) => S.eyeOuter = v);
 // with separate modules, the eye frame is built from its own module shape, set apart from the other modules
-shapePicker("eyeRing", RING_STYLES.map((k) => [k, RING_MODULES[k].label, ringIcon(k)]), () => S.eyeRingStyle, (v) => S.eyeRingStyle = v);
+shapePicker("eyeRing", RING_STYLES.map((k) => [k, MODULE_STYLES[k].label, ringIcon(k)]), () => S.eyeRingStyle, (v) => S.eyeRingStyle = v);
 shapePicker("eyeInner", Object.keys(EYE_CENTERS).map((k) => [k, EYE_CENTERS[k].label, centerIcon(k)]), () => S.eyeInner, (v) => S.eyeInner = v);
 segment("fillMode", [["solid", "Solid"], ["gradient", "Gradient"]], () => S.fillMode, (v) => S.fillMode = v);
 shapePicker("gradDir", GRAD_DIRS.map(([k, label]) => [k, label, `<i class="swatch" data-dir="${k}"></i>`]), () => S.gradDir, (v) => S.gradDir = v);
