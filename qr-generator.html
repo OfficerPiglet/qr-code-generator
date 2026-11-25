@@ -113,6 +113,10 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .tab-add { font: inherit; font-size: 13px; font-weight: 600; flex: none; border: 1px dashed var(--accent); background: transparent; color: var(--accent); border-radius: 8px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
 .tab-add:disabled { opacity: .45; cursor: not-allowed; }
 .type-groups { display: flex; flex-direction: column; gap: 8px; }
+.add-panel { border: 1px solid var(--accent); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--accent-soft); }
+.add-panel .chip { background: var(--panel); }
+.add-panel .chip[aria-pressed="true"] { background: var(--accent); }
+.chip:disabled { opacity: .45; cursor: not-allowed; }
 .strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .strip-item { font: inherit; flex: none; width: 86px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 9px; padding: 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .strip-item[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
@@ -191,11 +195,25 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
         <summary>Content <span class="hint" id="typeHint">URL</span></summary>
         <div class="sec-body">
           <div class="tabs" id="codeTabs" role="tablist" aria-label="Codes in this set"></div>
+          <div class="add-panel" id="addPanel" hidden>
+            <span class="lbl">Add codes</span>
+            <p class="note">Pick as many types as you like. Each one becomes its own code with the same style.</p>
+            <div class="type-groups">
+              <div class="field"><span class="lbl">Basics</span><div class="chips" id="addChips" role="group" aria-label="Basic types to add"></div></div>
+              <div class="field"><span class="lbl">Social and payments</span><div class="chips" id="addChips2" role="group" aria-label="Social and payment types to add"></div></div>
+            </div>
+            <p class="note" id="addNote"></p>
+            <div class="exports">
+              <button class="btn primary" id="addConfirm" type="button" disabled>Add codes</button>
+              <button class="btn" id="addCancel" type="button">Cancel</button>
+            </div>
+          </div>
           <div class="field" id="codeNameField">
             <label for="codeName">Name <span style="font-weight:400">(shown on the tab and used for the file name)</span></label>
             <input type="text" id="codeName" maxlength="40" spellcheck="false">
           </div>
           <div class="type-groups">
+            <span class="lbl" id="typeLabel">Type</span>
             <div class="field"><span class="lbl">Basics</span><div class="chips" id="typeChips" role="group" aria-label="Basic QR code types"></div></div>
             <div class="field"><span class="lbl">Social and payments</span><div class="chips" id="typeChips2" role="group" aria-label="Social and payment QR code types"></div></div>
           </div>
@@ -1102,11 +1120,50 @@ function selectCode(i) {
   if (inTabs) { const t = $("codeTabs").querySelector('.tab[aria-selected="true"]'); if (t) t.focus(); }
   if (inStrip) { const s = $("codeStrip").querySelector('.strip-item[aria-pressed="true"]'); if (s) s.focus(); }
 }
-function addCode() {
-  if (S.codes.length >= MAX_CODES) return;
-  S.codes.push({ name: uniqueName("Link"), named: false, type: "url", fields: {}, caption: "" });
-  selectCode(S.codes.length - 1);
+const listText = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
+// Adds one blank code per type, in the given order, and opens the first of them.
+function addCodes(types) {
+  const room = MAX_CODES - S.codes.length, take = types.slice(0, Math.max(0, room));
+  if (!take.length) return 0;
+  const start = S.codes.length;
+  for (const t of take) S.codes.push({ name: uniqueName(TYPES[t].label), named: false, type: t, fields: {}, caption: "" });
+  selectCode(start);
+  setStatus(`Added ${listText(take.map((t) => TYPES[t].label))}. Fill in each one.`);
+  const first = $("fields").querySelector("input, textarea, select"); if (first) first.focus();
+  return take.length;
 }
+// "Add codes" picker: select any number of types, in the order you want them.
+let addPick = [];
+function syncAddPanel() {
+  const room = MAX_CODES - S.codes.length, n = addPick.length;
+  for (const b of [...$("addChips").children, ...$("addChips2").children]) {
+    const on = addPick.includes(b.dataset.v);
+    b.setAttribute("aria-pressed", String(on));
+    b.disabled = !on && n >= room;
+  }
+  $("addConfirm").disabled = !n;
+  $("addConfirm").textContent = n ? `Add ${n} code${n === 1 ? "" : "s"}` : "Add codes";
+  $("addNote").textContent = n >= room ? `A set holds up to ${MAX_CODES} codes, so that's all that fit.`
+    : n ? `They'll be added in this order: ${listText(addPick.map((t) => TYPES[t].label))}.` : "";
+}
+function openAddPanel() {
+  addPick = []; $("addPanel").hidden = false; syncAddPanel();
+  const add = $("codeTabs").querySelector(".tab-add"); if (add) add.setAttribute("aria-expanded", "true");
+  const first = $("addChips").querySelector(".chip"); if (first) first.focus();
+}
+function closeAddPanel() {
+  $("addPanel").hidden = true; addPick = [];
+  const add = $("codeTabs").querySelector(".tab-add"); if (add) { add.setAttribute("aria-expanded", "false"); add.focus(); }
+}
+for (const t in TYPES) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "chip"; b.dataset.v = t; b.textContent = TYPES[t].label;
+  b.addEventListener("click", () => { addPick = addPick.includes(t) ? addPick.filter((x) => x !== t) : addPick.concat(t); syncAddPanel(); });
+  $(TYPES[t].group === 2 ? "addChips2" : "addChips").appendChild(b);
+}
+$("addConfirm").addEventListener("click", () => { const pick = addPick; $("addPanel").hidden = true; addPick = []; addCodes(pick); });
+$("addCancel").addEventListener("click", closeAddPanel);
+$("addPanel").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeAddPanel(); } });
 // Removing is undoable for a while, since the page can't ask for confirmation.
 let removed = null, undoTimer = null;
 function removeCode(i) {
@@ -1145,10 +1202,11 @@ function buildTabs() {
     box.appendChild(wrap);
   });
   const add = document.createElement("button");
-  add.type = "button"; add.className = "tab-add"; add.textContent = "+ Add code";
+  add.type = "button"; add.className = "tab-add"; add.textContent = "+ Add codes";
+  add.setAttribute("aria-expanded", String(!$("addPanel").hidden));
   add.disabled = S.codes.length >= MAX_CODES;
   if (add.disabled) add.title = `A set can have up to ${MAX_CODES} codes.`;
-  add.addEventListener("click", addCode);
+  add.addEventListener("click", () => ($("addPanel").hidden ? openAddPanel() : closeAddPanel()));
   box.appendChild(add);
 }
 // arrow keys move between tabs
@@ -1479,6 +1537,7 @@ function render() {
   $("eyeSame").checked = S.eyeSame; $("transparent").checked = S.transparent;
   // code set controls: shown once there are two or more codes
   $("codeNameField").hidden = !many;
+  $("typeLabel").textContent = many ? `Type of ${code.name}` : "Type";
   $("codeCaptionField").hidden = !(many && capOn);
   $("codeCaption").placeholder = S.caption.trim() || "Shared caption";
   document.querySelector('label[for="caption"]').textContent = many ? "Shared caption" : "Caption";
@@ -1867,7 +1926,7 @@ $("dlAll").addEventListener("click", async () => {
 // expose for testing
 window.__qr = { get state() { return S; }, get current() { return current; }, buildSVG, buildPayload, render, logoLimits, logoLoad, codeLayout, functionMask, ECC, RS_BLOCKS,
   MODULE_STYLES, EYE_FRAMES, EYE_CENTERS, STYLE_EYES, modulesPath, styleIcon, frameIcon, centerIcon,
-  PLATFORMS, TYPES, activeCode, buildAll, buildZip, selectCode, addCode, removeCode, fileBase, exportSVG, get built() { return built; }, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W), laserChecks: () => current && laserChecks(current, physical() / layout(current.n).W) };
+  PLATFORMS, TYPES, activeCode, buildAll, buildZip, selectCode, addCodes, removeCode, fileBase, exportSVG, get built() { return built; }, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W), laserChecks: () => current && laserChecks(current, physical() / layout(current.n).W) };
 
 buildTabs();
 buildFields();
