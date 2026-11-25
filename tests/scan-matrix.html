@@ -31,6 +31,8 @@
     <li><b>resolution</b>: PNGs need about 3 px per module for full squares and 4–5 for gapped styles.</li>
     <li><b>content</b>: UTF-8 text and every content type decode exactly; byte capacity matches the standard at all levels.</li>
     <li><b>validate</b>: the generator's own verdict against measured results; nothing it calls fine failed, and nothing it calls likely to fail scanned well.</li>
+    <li><b>shapes</b>: candidate eye frames, eye centers and module styles. Thin, Double and Brackets frames fail; Diamond frames are a little weaker. Star, Heart and Dots centers fail and Spark is weak. Spark modules are weak; Diamond and Column modules dip at medium density. The rest scan like the plain design.</li>
+    <li><b>gradients</b>: a gradient always scanned at least as well as a solid fill in its lighter-end color, so the generator judges contrast by the lighter end. With a very light end, only the diagonal direction survived, because it puts the light end in the corner without an eye.</li>
   </ul>
 </details>
 <div id="buttons"></div>
@@ -81,6 +83,7 @@ const BASE = {
   type: "text", style: "squares", moduleScale: 100, moduleRound: 30, eyeMode: "solid", eyeOuter: "square", eyeInner: "square",
   ecl: "M", minVersion: 0, logo: null, logoFrac: 0.3, logoPad: 0.6, logoShape: "square",
   fg: "#000000", bg: "#ffffff", transparent: false, eyeSame: true, eye: "#000000",
+  fillMode: "solid", fg2: "#000000", gradDir: "tb",
   frame: "none", caption: "SCAN ME", capPos: "bottom", capSize: 2.6, capFont: "grotesk", frameColor: "#000000", capColor: "#ffffff", frameT: 1, frameR: 1.5,
   size: 50, unit: "mm", dpi: 300, quiet: 4
 };
@@ -283,6 +286,50 @@ const SUITES = {
         const { svg, L } = G.buildSVG(Q, false);
         const r = await severityScore(svg, L, p);
         out.push(Object.assign({ label: `${vr.name} ${len}ch ${ecl} k${k}`, variant: vr.name, len, ecl, v: Q.v, n: Q.n, k, load: G.logoLoad(Q.n, Q.v, k, "square", ecl), base: base.t }, r));
+      }
+    }
+  },
+
+  // Every eye frame, eye center and module style in the generator's shape library, including candidates not yet in the pickers.
+  // Each is compared with the same code using square frames, square centers and the same module style.
+  async shapes(out) {
+    const bodies = { "squares 100%": { style: "squares", moduleScale: 100 }, "circles 85%": { style: "circles", moduleScale: 85 } };
+    for (const len of [40, 120]) {
+      const p = textOfLength(len, len * 10 + 1);
+      for (const [bname, body] of Object.entries(bodies)) {
+        const base = await caseScore(p, body);
+        out.push(Object.assign({ group: "baseline", label: `${bname} ${len}ch square/square`, body: bname, len }, base));
+        for (const fr of Object.keys(G.EYE_FRAMES)) {
+          const r = await caseScore(p, Object.assign({ eyeOuter: fr, eyeInner: "square" }, body));
+          out.push(Object.assign({ group: "frame", label: `${bname} ${len}ch frame ${fr}`, shape: fr, body: bname, len, base: base.t }, r));
+        }
+        for (const ce of Object.keys(G.EYE_CENTERS)) {
+          const r = await caseScore(p, Object.assign({ eyeOuter: "square", eyeInner: ce }, body));
+          out.push(Object.assign({ group: "center", label: `${bname} ${len}ch center ${ce}`, shape: ce, body: bname, len, base: base.t }, r));
+        }
+      }
+    }
+    for (const len of [40, 120, 280]) {
+      const p = textOfLength(len, len * 10 + 2), base = await caseScore(p, {});
+      out.push(Object.assign({ group: "baseline", label: `squares 100% ${len}ch`, len }, base));
+      for (const st of Object.keys(G.MODULE_STYLES)) for (const sc of G.MODULE_STYLES[st].fluid ? [100] : [85, 100]) {
+        const r = await caseScore(p, { style: st, moduleScale: sc, eyeOuter: "square", eyeInner: "square" });
+        out.push(Object.assign({ group: "module", label: `${st} ${sc}% ${len}ch`, shape: st, sc, len, base: base.t }, r));
+      }
+    }
+  },
+
+  // Gradients in every direction, compared with a solid fill in the gradient's lighter end color.
+  async gradients(out) {
+    const p = textOfLength(100, 77);
+    const pairs = [["#000000", "#555555"], ["#15211d", "#1d6b57"], ["#000000", "#808080"], ["#000000", "#aaaaaa"], ["#0b1f4d", "#5aa9ff"], ["#1d6b57", "#a8e6cf"]];
+    for (const sname of ["squares 100%", "circles 85%"]) for (const [a, b] of pairs) {
+      const light = relLum(a) > relLum(b) ? a : b;
+      const solid = await caseScore(p, Object.assign({ fg: light }, STYLES[sname]));
+      out.push(Object.assign({ group: "solid", label: `${sname} solid ${light} (${contrastRatio(light, "#ffffff").toFixed(1)}:1)`, style: sname, pair: a + ">" + b }, solid));
+      for (const dir of ["tb", "lr", "diag", "radial"]) {
+        const r = await caseScore(p, Object.assign({ fillMode: "gradient", fg: a, fg2: b, gradDir: dir }, STYLES[sname]));
+        out.push(Object.assign({ group: "gradient", label: `${sname} ${a}>${b} ${dir}`, style: sname, pair: a + ">" + b, dir, lightContrast: contrastRatio(light, "#ffffff"), solidT: solid.t }, r));
       }
     }
   },

@@ -93,6 +93,14 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .style-card b { font-family: var(--font-display); font-size: 14px; }
 .style-card span { font-size: 12px; color: var(--muted); }
 .style-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+/* smaller icon cards: eye frames, eye centers, gradient directions */
+.shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; }
+.shape-card { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 8px 4px 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
+.shape-card svg, .shape-card .swatch { width: 26px; height: 26px; flex: none; }
+.shape-card .swatch { display: block; border-radius: 5px; border: 1px solid var(--line); }
+.shape-card span { font-size: 11.5px; line-height: 1.2; text-align: center; }
+.shape-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.stack { display: flex; flex-direction: column; gap: 12px; }
 .range-row { display: flex; align-items: center; gap: 10px; }
 .range-row output { font-family: var(--font-mono); font-size: 12px; min-width: 64px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .note { font-size: 12.5px; color: var(--muted); margin: 0; }
@@ -174,7 +182,10 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
       <details class="sec" open>
         <summary>Style <span class="hint" id="styleHint"></span></summary>
         <div class="sec-body">
-          <div class="styles" id="styleCards" role="group" aria-label="Module style"></div>
+          <div class="field">
+            <span class="lbl">Modules</span>
+            <div class="styles" id="styleCards" role="group" aria-label="Module style"></div>
+          </div>
           <div class="field" id="scaleField">
             <label for="moduleScale">Module size <span style="font-weight:400">(below 100% leaves material between modules)</span></label>
             <div class="range-row"><input type="range" id="moduleScale" min="65" max="100" step="1"><output id="moduleScaleOut"></output></div>
@@ -189,9 +200,9 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
             <div class="seg" id="eyeMode"></div>
             <p class="note" id="eyeModeNote"></p>
           </div>
-          <div class="row" id="eyeShapeRow">
-            <div class="field" id="eyeOuterField"><span class="lbl">Eye frame</span><div class="seg" id="eyeOuter"></div></div>
-            <div class="field"><span class="lbl">Eye center</span><div class="seg" id="eyeInner"></div></div>
+          <div class="stack" id="eyeShapeRow">
+            <div class="field" id="eyeOuterField"><span class="lbl">Eye frame</span><div class="shapes" id="eyeOuter" role="group" aria-label="Eye frame"></div></div>
+            <div class="field"><span class="lbl">Eye center</span><div class="shapes" id="eyeInner" role="group" aria-label="Eye center"></div></div>
           </div>
         </div>
       </details>
@@ -248,15 +259,26 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
       <details class="sec" open>
         <summary>Colors</summary>
         <div class="sec-body">
+          <div class="field">
+            <span class="lbl">Module fill</span>
+            <div class="seg" id="fillMode"></div>
+          </div>
           <div class="row">
-            <div class="field"><label for="fgText">Modules</label>
+            <div class="field"><label for="fgText" id="fgLabel">Modules</label>
               <div class="color-row"><input type="color" id="fg" aria-label="Module color"><input type="text" id="fgText" spellcheck="false"></div></div>
+            <div class="field" id="fg2Field"><label for="fg2Text">End color</label>
+              <div class="color-row"><input type="color" id="fg2" aria-label="Gradient end color"><input type="text" id="fg2Text" spellcheck="false">
+                <button class="btn" id="gradSwap" type="button" title="Swap start and end colors">Swap</button></div></div>
             <div class="field"><label for="bgText">Background</label>
               <div class="color-row"><input type="color" id="bg" aria-label="Background color"><input type="text" id="bgText" spellcheck="false"></div>
               <label class="check"><input type="checkbox" id="transparent"> Transparent</label></div>
             <div class="field"><label for="eyeText">Corner eyes</label>
               <div class="color-row"><input type="color" id="eye" aria-label="Eye color"><input type="text" id="eyeText" spellcheck="false"></div>
               <label class="check"><input type="checkbox" id="eyeSame"> Same as modules</label></div>
+          </div>
+          <div class="field" id="gradDirField">
+            <span class="lbl">Gradient direction</span>
+            <div class="shapes" id="gradDir" role="group" aria-label="Gradient direction"></div>
           </div>
           <ul class="banner warn warn-list" id="contrastWarn" hidden></ul>
         </div>
@@ -412,6 +434,7 @@ const DEFAULTS = {
   ecl: "H", minVersion: 0,
   logo: SAMPLE_LOGO, logoFrac: null, logoPad: 0.6, logoShape: "square",
   fg: "#15211d", bg: "#ffffff", transparent: false, eyeSame: false, eye: "#1d6b57",
+  fillMode: "solid", fg2: "#1d6b57", gradDir: "tb",
   frame: "none", caption: "SCAN ME", capPos: "bottom", capSize: 2.6, capFont: "grotesk",
   frameColor: "#15211d", capColor: "#ffffff", frameT: 1, frameR: 1.5,
   size: 50, unit: "mm", dpi: 300, quiet: 4
@@ -695,13 +718,153 @@ function rr(x, y, w, h, r) {
     `h${fx(-(w - 2 * r))}a${fx(r)} ${fx(r)} 0 0 1 ${fx(-r)} ${fx(-r)}v${fx(-(h - 2 * r))}a${fx(r)} ${fx(r)} 0 0 1 ${fx(r)} ${fx(-r)}z`;
 }
 const escXml = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[ch]);
-function moduleScale() { return S.moduleScale / 100; }
-function cell(x, y) {
-  const s = moduleScale(), o = (1 - s) / 2;
-  if (S.style === "circles") return rr(x + o, y + o, s, s, s / 2);
-  if (S.style === "rounded") return rr(x + o, y + o, s, s, s * S.moduleRound / 100);
-  return rr(x + o, y + o, s, s, 0);
+
+/* ---------- shape library ---------- */
+// All paths use module units. Per-corner radii run top-left, top-right, bottom-right, bottom-left.
+const Z4 = [0, 0, 0, 0];
+function rr4(x, y, w, h, radii) {
+  const lim = Math.min(w, h) / 2, [a, b, c, d] = radii.map((v) => Math.max(0, Math.min(v, lim)));
+  const arc = (r, ex, ey) => (r > 0.001 ? `A${fx(r)} ${fx(r)} 0 0 1 ${fx(ex)} ${fx(ey)}` : "");
+  return `M${fx(x + a)} ${fx(y)}H${fx(x + w - b)}${arc(b, x + w, y + b)}V${fx(y + h - c)}${arc(c, x + w - c, y + h)}` +
+    `H${fx(x + d)}${arc(d, x, y + h - d)}V${fx(y + a)}${arc(a, x + a, y)}Z`;
 }
+const poly = (pts) => "M" + pts.map(([x, y]) => `${fx(x)} ${fx(y)}`).join("L") + "Z";
+const circleAt = (cx, cy, r) => rr4(cx - r, cy - r, 2 * r, 2 * r, [r, r, r, r]);
+// squircle: |x|^4 + |y|^4 = a^4
+function squircle(cx, cy, a, steps) {
+  const pts = [];
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * 2 * Math.PI, c = Math.cos(t), s = Math.sin(t);
+    pts.push([cx + a * Math.sign(c) * Math.sqrt(Math.abs(c)), cy + a * Math.sign(s) * Math.sqrt(Math.abs(s))]);
+  }
+  return poly(pts);
+}
+const octagon = (x, y, w, c) => poly([[x + c, y], [x + w - c, y], [x + w, y + c], [x + w, y + w - c], [x + w - c, y + w], [x + c, y + w], [x, y + w - c], [x, y + c]]);
+function starPath(cx, cy, rOut, rIn, points) {
+  const pts = [];
+  for (let i = 0; i < points * 2; i++) { const r = i % 2 ? rIn : rOut, t = (i * Math.PI) / points; pts.push([cx + r * Math.sin(t), cy - r * Math.cos(t)]); }
+  return poly(pts);
+}
+// Radii by role: the corner pointing at the middle of the code (inner), the one pointing away (outer), and the other two.
+const roleRadii = (i, inner, outer, side) => { const r = [side, side, side, side]; r[[2, 3, 1][i]] = inner; r[[0, 1, 3][i]] = outer; return r; };
+
+// Eye frames. b describes one eye: x, y = its top-left module; o = gap on each side of a module; s = module size;
+// i = 0 top-left, 1 top-right, 2 bottom-left. Frame paths are filled even-odd, so the hole is cut out.
+function ringBox(b) { const ow = 7 - 2 * b.o; return { X: b.x + b.o, Y: b.y + b.o, ow, th: b.s, hw: ow - 2 * b.s }; }
+function ring(b, radii, holeRadii) {
+  const f = ringBox(b);
+  return rr4(f.X, f.Y, f.ow, f.ow, radii) + rr4(f.X + f.th, f.Y + f.th, f.hw, f.hw, holeRadii || radii.map((r) => r - f.th));
+}
+const EYE_FRAMES = {
+  square: { label: "Square", path: (b) => ring(b, Z4) },
+  rounded: { label: "Rounded", path: (b) => { const R = ringBox(b).ow * 0.28; return ring(b, [R, R, R, R]); } },
+  circle: { label: "Circle", path: (b) => { const R = ringBox(b).ow / 2; return ring(b, [R, R, R, R]); } },
+  soft: { label: "Soft", path: (b) => ring(b, [0.9, 0.9, 0.9, 0.9]) },
+  leaf: { label: "Leaf", path: (b) => { const R = ringBox(b).ow * 0.45; return ring(b, [R, 0, R, 0]); } },
+  teardrop: { label: "Teardrop", path: (b) => { const R = ringBox(b).ow * 0.45; return ring(b, roleRadii(b.i, 0, R, R)); } },
+  squircle: { label: "Squircle", path: (b) => { const f = ringBox(b), cx = b.x + 3.5, cy = b.y + 3.5; return squircle(cx, cy, f.ow / 2, 64) + squircle(cx, cy, f.hw / 2, 64); } },
+  octagon: { label: "Octagon", path: (b) => { const f = ringBox(b), c = f.ow * 0.24; return octagon(f.X, f.Y, f.ow, c) + octagon(f.X + f.th, f.Y + f.th, f.hw, Math.max(0, c - f.th * (2 - Math.SQRT2))); } },
+  thin: { label: "Thin", path: (b) => { const d = b.o + 0.2 * b.s, t = 0.6 * b.s, w = 7 - 2 * d; return rr4(b.x + d, b.y + d, w, w, Z4) + rr4(b.x + d + t, b.y + d + t, w - 2 * t, w - 2 * t, Z4); } },
+  double: { label: "Double", path: (b) => [0, 0.4, 0.6, 1].map((k) => { const d = b.o + k * b.s, w = 7 - 2 * d; return rr4(b.x + d, b.y + d, w, w, Z4); }).join("") },
+  split: { label: "Split", cuttable: true, path: (b) => {
+    const f = ringBox(b), g = 0.35, side = f.ow - 2 * f.th - 2 * g;
+    return rr4(f.X, f.Y, f.ow, f.th, Z4) + rr4(f.X, f.Y + f.ow - f.th, f.ow, f.th, Z4) + rr4(f.X, f.Y + f.th + g, f.th, side, Z4) + rr4(f.X + f.ow - f.th, f.Y + f.th + g, f.th, side, Z4);
+  } },
+  brackets: { label: "Brackets", cuttable: true, path: (b) => {
+    const f = ringBox(b), a = 2.2, t = f.th, X = f.X, Y = f.Y, W = f.ow;
+    return [[X, Y, a, t], [X, Y + t, t, a - t], [X + W - a, Y, a, t], [X + W - t, Y + t, t, a - t],
+      [X, Y + W - t, a, t], [X, Y + W - a, t, a - t], [X + W - a, Y + W - t, a, t], [X + W - t, Y + W - a, t, a - t]].map(([x, y, w, h]) => rr4(x, y, w, h, Z4)).join("");
+  } },
+  diamond: { label: "Diamond", path: (b) => {
+    const cx = b.x + 3.5, cy = b.y + 3.5, dia = (r) => poly([[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]);
+    return dia(3.5 - b.o) + dia(2.5 + b.o);
+  } },
+  roundOut: { label: "Round outside", path: (b) => { const R = ringBox(b).ow * 0.28; return ring(b, [R, R, R, R], Z4); } },
+  roundIn: { label: "Round inside", path: (b) => { const R = ringBox(b).hw * 0.3; return ring(b, Z4, [R, R, R, R]); } },
+  modules: { label: "Modules", cuttable: true, cells: true }
+};
+
+// Eye centers: the solid 3x3 block in the middle of each eye. Filled non-zero, so overlapping parts merge.
+function centerBox(b) { const w = 3 - 2 * b.o; return { X: b.x + 2 + b.o, Y: b.y + 2 + b.o, w, cx: b.x + 3.5, cy: b.y + 3.5 }; }
+const EYE_CENTERS = {
+  square: { label: "Square", path: (b) => { const c = centerBox(b); return rr4(c.X, c.Y, c.w, c.w, Z4); } },
+  rounded: { label: "Rounded", path: (b) => { const c = centerBox(b), R = c.w * 0.3; return rr4(c.X, c.Y, c.w, c.w, [R, R, R, R]); } },
+  circle: { label: "Circle", path: (b) => { const c = centerBox(b); return circleAt(c.cx, c.cy, c.w / 2); } },
+  soft: { label: "Soft", path: (b) => { const c = centerBox(b), R = c.w * 0.15; return rr4(c.X, c.Y, c.w, c.w, [R, R, R, R]); } },
+  leaf: { label: "Leaf", path: (b) => { const c = centerBox(b), R = c.w * 0.5; return rr4(c.X, c.Y, c.w, c.w, [R, 0, R, 0]); } },
+  teardrop: { label: "Teardrop", path: (b) => { const c = centerBox(b), R = c.w * 0.5; return rr4(c.X, c.Y, c.w, c.w, roleRadii(b.i, 0, R, R)); } },
+  diamond: { label: "Diamond", path: (b) => { const c = centerBox(b); return poly([[c.cx, c.Y], [c.X + c.w, c.cy], [c.cx, c.Y + c.w], [c.X, c.cy]]); } },
+  spark: { label: "Spark", path: (b) => { const c = centerBox(b); return starPath(c.cx, c.cy, c.w / 2, c.w * 0.175, 4); } },
+  star: { label: "Star", path: (b) => { const c = centerBox(b); return starPath(c.cx, c.cy + c.w * 0.05, c.w * 0.53, c.w * 0.24, 5); } },
+  plus: { label: "Plus", path: (b) => { const c = centerBox(b), a = c.w * 0.42; return rr4(c.X, c.cy - a / 2, c.w, a, Z4) + rr4(c.cx - a / 2, c.Y, a, c.w, Z4); } },
+  octagon: { label: "Octagon", path: (b) => { const c = centerBox(b); return octagon(c.X, c.Y, c.w, c.w * 0.29); } },
+  squircle: { label: "Squircle", path: (b) => { const c = centerBox(b); return squircle(c.cx, c.cy, c.w / 2, 48); } },
+  heart: { label: "Heart", path: (b) => {
+    const c = centerBox(b), P = (u, v) => `${fx(c.X + u * c.w)} ${fx(c.Y + (v + 0.04) * c.w)}`;
+    return `M${P(.5, .92)}C${P(.18, .7)} ${P(0, .5)} ${P(0, .3)}C${P(0, .12)} ${P(.15, 0)} ${P(.3, 0)}C${P(.4, 0)} ${P(.47, .06)} ${P(.5, .14)}` +
+      `C${P(.53, .06)} ${P(.6, 0)} ${P(.7, 0)}C${P(.85, 0)} ${P(1, .12)} ${P(1, .3)}C${P(1, .5)} ${P(.82, .7)} ${P(.5, .92)}Z`;
+  } },
+  flower: { label: "Flower", path: (b) => {
+    const c = centerBox(b), rp = c.w * 0.27, d = c.w / 2 - rp;
+    return circleAt(c.cx - d, c.cy, rp) + circleAt(c.cx + d, c.cy, rp) + circleAt(c.cx, c.cy - d, rp) + circleAt(c.cx, c.cy + d, rp) + circleAt(c.cx, c.cy, c.w * 0.25);
+  } },
+  hexagon: { label: "Hexagon", path: (b) => {
+    const c = centerBox(b), t = c.w * 0.067;
+    return poly([[c.X, c.cy], [c.X + c.w * 0.25, c.Y + t], [c.X + c.w * 0.75, c.Y + t], [c.X + c.w, c.cy], [c.X + c.w * 0.75, c.Y + c.w - t], [c.X + c.w * 0.25, c.Y + c.w - t]]);
+  } },
+  dots: { label: "Dots", path: (b) => { let d = ""; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) d += circleAt(b.x + 2.5 + c, b.y + 2.5 + r, 0.42 * b.s); return d; } }
+};
+
+// Module styles. cell() draws one module; "runs" styles join neighbours in a row or column; "fluid" joins them both ways.
+const MODULE_STYLES = {
+  squares: { label: "Squares", desc: "Square modules", cell: (x, y, s, o) => rr4(x + o, y + o, s, s, Z4) },
+  rounded: { label: "Rounded", desc: "Rounded corners", cell: (x, y, s, o) => { const R = s * S.moduleRound / 100; return rr4(x + o, y + o, s, s, [R, R, R, R]); } },
+  circles: { label: "Circles", desc: "Round dots", cell: (x, y, s) => circleAt(x + 0.5, y + 0.5, s / 2) },
+  diamonds: { label: "Diamonds", desc: "Turned squares", cell: (x, y, s, o) => poly([[x + 0.5, y + o], [x + 1 - o, y + 0.5], [x + 0.5, y + 1 - o], [x + o, y + 0.5]]) },
+  leaf: { label: "Leaf", desc: "Two round corners", cell: (x, y, s, o) => rr4(x + o, y + o, s, s, [s / 2, 0, s / 2, 0]) },
+  plus: { label: "Plus", desc: "Small crosses", cell: (x, y, s, o) => { const a = s * 0.45; return rr4(x + o, y + 0.5 - a / 2, s, a, Z4) + rr4(x + 0.5 - a / 2, y + o, a, s, Z4); } },
+  sparks: { label: "Sparks", desc: "Four-point stars", cell: (x, y, s) => starPath(x + 0.5, y + 0.5, s / 2, s * 0.17, 4) },
+  hpills: { label: "Lines", desc: "Joined across", runs: "h", cell: (x, y, s) => circleAt(x + 0.5, y + 0.5, s / 2) },
+  vpills: { label: "Columns", desc: "Joined down", runs: "v", cell: (x, y, s) => circleAt(x + 0.5, y + 0.5, s / 2) },
+  fluid: { label: "Fluid", desc: "Joined blobs", fluid: true, cell: (x, y, s, o) => { const R = s * 0.35; return rr4(x + o, y + o, s, s, [R, R, R, R]); } }
+};
+// Shapes offered in the pickers. The rest of the library are candidate designs kept for testing.
+const ENABLED = { styles: ["squares", "rounded", "circles"], frames: ["square", "rounded", "circle"], centers: ["square", "rounded", "circle"] };
+const styleDef = () => MODULE_STYLES[S.style] || MODULE_STYLES.squares;
+
+// Path for all data modules; dark(r, c) says whether a module is drawn there.
+function modulesPath(n, dark, styleKey, s) {
+  const st = MODULE_STYLES[styleKey] || MODULE_STYLES.squares, o = (1 - s) / 2;
+  let d = "";
+  if (styleKey === "squares" && s >= 1) {
+    // full squares as merged runs, so no hairline seams show between neighbours
+    for (let r = 0; r < n; r++) { let c = 0; while (c < n) { if (dark(r, c)) { let e = c; while (e < n && dark(r, e)) e++; d += `M${c} ${r}h${e - c}v1h${c - e}z`; c = e; } else c++; } }
+  } else if (st.runs) {
+    const across = st.runs === "h", R = s / 2;
+    for (let a = 0; a < n; a++) {
+      let p = 0;
+      const on = (q) => (across ? dark(a, q) : dark(q, a));
+      while (p < n) {
+        if (!on(p)) { p++; continue; }
+        let e = p; while (e < n && on(e)) e++;
+        d += across ? rr4(p + o, a + o, e - p - 2 * o, s, [R, R, R, R]) : rr4(a + o, p + o, s, e - p - 2 * o, [R, R, R, R]);
+        p = e;
+      }
+    }
+  } else if (st.fluid) {
+    // full-size cells, rounded only at corners with no neighbour on either side
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (dark(r, c)) {
+      const up = r > 0 && dark(r - 1, c), dn = r < n - 1 && dark(r + 1, c), lf = c > 0 && dark(r, c - 1), rt = c < n - 1 && dark(r, c + 1);
+      d += rr4(c, r, 1, 1, [!up && !lf ? 0.5 : 0, !up && !rt ? 0.5 : 0, !dn && !rt ? 0.5 : 0, !dn && !lf ? 0.5 : 0]);
+    }
+  } else {
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (dark(r, c)) d += st.cell(c, r, s, o);
+  }
+  return d;
+}
+// Fluid modules always fill the whole cell, so the module size setting doesn't apply to them.
+function moduleScale() { return styleDef().fluid ? 1 : S.moduleScale / 100; }
+function cell(x, y) { const s = moduleScale(); return styleDef().cell(x, y, s, (1 - s) / 2); }
 function eyeMode() { return S.eyeMode; }
 // full-size squares are drawn as merged runs so no hairline seams appear between them
 function mergedSquares() { return S.style === "squares" && S.moduleScale >= 100; }
@@ -736,45 +899,39 @@ function layout(n) {
   return { q, codeW, t, B, W, H, ox, oy, capY, codeBox };
 }
 
+// Gradient in module units across the code (0..n): start color at the top, left, top-left corner or center.
+const GRAD_DIRS = [["tb", "Top to bottom"], ["lr", "Left to right"], ["diag", "Diagonal"], ["radial", "Radial"]];
+function gradientDef(n) {
+  const stops = `<stop offset="0" stop-color="${S.fg}"/><stop offset="1" stop-color="${S.fg2}"/>`;
+  if (S.gradDir === "radial") return `<radialGradient id="qrfill" gradientUnits="userSpaceOnUse" cx="${fx(n / 2)}" cy="${fx(n / 2)}" r="${fx(n * Math.SQRT1_2)}">${stops}</radialGradient>`;
+  const [x2, y2] = { lr: [n, 0], diag: [n, n] }[S.gradDir] || [0, n];
+  return `<linearGradient id="qrfill" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${x2}" y2="${y2}">${stops}</linearGradient>`;
+}
+function gradientCss(dir) {
+  if (dir === "radial") return `radial-gradient(circle, ${S.fg}, ${S.fg2})`;
+  return `linear-gradient(${{ lr: "to right", diag: "to bottom right" }[dir] || "to bottom"}, ${S.fg}, ${S.fg2})`;
+}
 function buildSVG(Q, forExport) {
   const { m, n } = Q, L = layout(n), s = moduleScale(), o = (1 - s) / 2;
-  const k = Q.logoK, shape = S.logoShape, eyeCol = S.eyeSame ? S.fg : S.eye;
+  const k = Q.logoK, shape = S.logoShape;
   const inFinder = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
   const parts = [];
   // data modules
-  let d = "";
-  if (mergedSquares()) {
-    for (let r = 0; r < n; r++) {
-      let c = 0;
-      while (c < n) {
-        if (m[r][c] && !inFinder(r, c) && !inLogo(r, c, n, k, shape)) {
-          let e = c; while (e < n && m[r][e] && !inFinder(r, e) && !inLogo(r, e, n, k, shape)) e++;
-          d += `M${c} ${r}h${e - c}v1h${-(e - c)}z`; c = e;
-        } else c++;
-      }
-    }
-  } else {
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++)
-      if (m[r][c] && !inFinder(r, c) && !inLogo(r, c, n, k, shape)) d += cell(c, r);
-  }
-  // eyes
-  let e = "";
-  const finders = [[0, 0], [0, n - 7], [n - 7, 0]];
-  const ow = 7 - 2 * o, hw = 5 + 2 * o, cw = 3 - 2 * o;
-  const outerR = S.eyeOuter === "circle" ? ow / 2 : S.eyeOuter === "rounded" ? ow * 0.28 : 0;
-  const holeR = S.eyeOuter === "circle" ? hw / 2 : S.eyeOuter === "rounded" ? Math.max(0, outerR - (1 - 2 * o)) : 0;
-  const centerR = S.eyeInner === "circle" ? cw / 2 : S.eyeInner === "rounded" ? cw * 0.3 : 0;
-  for (const [R, C] of finders) {
-    if (eyeMode() === "separate") {
+  const d = modulesPath(n, (r, c) => m[r][c] && !inFinder(r, c) && !inLogo(r, c, n, k, shape), S.style, s);
+  // eyes: frames (even-odd, so the hole is cut out) and centers (non-zero, so overlaps merge)
+  let frames = "", centers = "";
+  const frameDef = EYE_FRAMES[S.eyeOuter] || EYE_FRAMES.square, centerDef = EYE_CENTERS[S.eyeInner] || EYE_CENTERS.square;
+  [[0, 0], [0, n - 7], [n - 7, 0]].forEach(([R, C], i) => {
+    const b = { x: C, y: R, o, s, i };
+    if (eyeMode() === "separate" || frameDef.cells) {
       // outer ring drawn as separate modules in the module style
       for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++)
-        if ((r === 0 || r === 6 || c === 0 || c === 6) && m[R + r][C + c]) e += cell(C + c, R + r);
-    } else {
-      e += rr(C + o, R + o, ow, ow, outerR) + rr(C + 1 - o, R + 1 - o, hw, hw, holeR);
-    }
-    // the 3x3 center is always one solid shape
-    e += rr(C + 2 + o, R + 2 + o, cw, cw, centerR);
-  }
+        if ((r === 0 || r === 6 || c === 0 || c === 6) && m[R + r][C + c]) frames += cell(C + c, R + r);
+    } else frames += frameDef.path(b);
+    centers += centerDef.path(b);
+  });
+  // module fill: a solid color, or one gradient spread across the whole code
+  const grad = S.fillMode === "gradient", fill = grad ? "url(#qrfill)" : S.fg, eyeFill = S.eyeSame ? fill : S.eye;
   const W = fx(L.W), H = fx(L.H);
   let wAttr = W, hAttr = H;
   if (forExport) {
@@ -800,8 +957,10 @@ function buildSVG(Q, forExport) {
     parts.push(`<text x="${fx(L.W / 2)}" y="${fx(L.capY)}" fill="${S.capColor}" font-family="${escXml(FONTS[S.capFont] || FONTS.sans)}" font-weight="700" font-size="${fx(fs)}" letter-spacing="${fx(fs * 0.1)}" text-anchor="middle" dominant-baseline="central"${fit}>${escXml(txt)}</text>`);
   }
   parts.push(`<g transform="translate(${fx(L.ox)} ${fx(L.oy)})">`);
-  if (d) parts.push(`<path fill="${S.fg}" d="${d}"${mergedSquares() ? ' shape-rendering="crispEdges"' : ""}/>`);
-  if (e) parts.push(`<path fill="${eyeCol}" fill-rule="evenodd" d="${e}"/>`);
+  if (grad) parts.push(`<defs>${gradientDef(n)}</defs>`);
+  if (d) parts.push(`<path fill="${fill}" d="${d}"${mergedSquares() ? ' shape-rendering="crispEdges"' : ""}/>`);
+  if (frames) parts.push(`<path fill="${eyeFill}" fill-rule="evenodd" d="${frames}"/>`);
+  if (centers) parts.push(`<path fill="${eyeFill}" d="${centers}"/>`);
   if (k && S.logo) {
     const pad = +S.logoPad, size = Math.max(0.5, (shape === "circle" ? k * 0.78 : k) - 2 * pad), pos = (n - size) / 2;
     parts.push(`<image href="${S.logo}" x="${fx(pos)}" y="${fx(pos)}" width="${fx(size)}" height="${fx(size)}" preserveAspectRatio="xMidYMid meet"/>`);
@@ -865,28 +1024,39 @@ function buildFields() {
   }
 }
 
-// style cards
-const STYLE_INFO = [
-  ["squares", "Squares", "Square modules"],
-  ["rounded", "Rounded", "Rounded corners"],
-  ["circles", "Circles", "Round dots"]
-];
-function styleThumb(style) {
-  const pat = [[1,1,0],[0,1,1],[1,0,1]]; let d = "";
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) if (pat[r][c]) {
-    if (style === "squares") d += rr(c + 0.08, r + 0.08, 0.84, 0.84, 0);
-    else if (style === "rounded") d += rr(c + 0.08, r + 0.08, 0.84, 0.84, 0.26);
-    else d += rr(c + 0.08, r + 0.08, 0.84, 0.84, 0.42);
-  }
-  return `<svg viewBox="-0.2 -0.2 3.4 3.4" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
+// picker icons, drawn with the same shape functions as the code itself
+const iconSvg = (viewBox, d, evenOdd) => `<svg viewBox="${viewBox}" aria-hidden="true"><path fill="currentColor"${evenOdd ? ' fill-rule="evenodd"' : ""} d="${d}"/></svg>`;
+function styleIcon(key) {
+  const pat = [[1, 1, 0], [0, 1, 1], [1, 0, 1]], st = MODULE_STYLES[key];
+  return iconSvg("-0.2 -0.2 3.4 3.4", modulesPath(3, (r, c) => !!pat[r][c], key, st.fluid ? 1 : 0.84));
 }
-for (const [v, name, desc] of STYLE_INFO) {
-  const b = document.createElement("button");
-  b.type = "button"; b.className = "style-card"; b.dataset.v = v;
-  b.innerHTML = styleThumb(v) + `<b>${name}</b><span>${desc}</span>`;
+function frameIcon(key) {
+  const def = EYE_FRAMES[key];
+  if (def.cells) { let d = ""; for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (r === 0 || r === 6 || c === 0 || c === 6) d += circleAt(c + 0.5, r + 0.5, 0.4); return iconSvg("-0.3 -0.3 7.6 7.6", d); }
+  return iconSvg("-0.3 -0.3 7.6 7.6", def.path({ x: 0, y: 0, o: 0, s: 1, i: 0 }), true);
+}
+const centerIcon = (key) => iconSvg("1.85 1.85 3.3 3.3", EYE_CENTERS[key].path({ x: 0, y: 0, o: 0, s: 1, i: 0 }));
+// small icon cards with labels (eye frames, eye centers, gradient directions)
+function shapePicker(id, items, getVal, setVal) {
+  const el = $(id); el.innerHTML = "";
+  for (const [key, label, icon] of items) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "shape-card"; b.dataset.v = key;
+    b.innerHTML = icon + `<span>${escXml(label)}</span>`;
+    b.addEventListener("click", () => { setVal(key); syncSegments(); render(); });
+    el.appendChild(b);
+  }
+  segs.push([el, getVal]);
+}
+
+// module style cards
+for (const key of ENABLED.styles) {
+  const st = MODULE_STYLES[key], b = document.createElement("button");
+  b.type = "button"; b.className = "style-card"; b.dataset.v = key;
+  b.innerHTML = styleIcon(key) + `<b>${escXml(st.label)}</b><span>${escXml(st.desc)}</span>`;
   b.addEventListener("click", () => {
-    S.style = v;
-    if (v === "squares") { S.eyeOuter = "square"; S.eyeInner = "square"; }
+    S.style = key;
+    if (key === "squares") { S.eyeOuter = "square"; S.eyeInner = "square"; }
     else { S.eyeOuter = "rounded"; S.eyeInner = "rounded"; }
     syncSegments(); render();
   });
@@ -895,8 +1065,10 @@ for (const [v, name, desc] of STYLE_INFO) {
 segs.push([$("styleCards"), () => S.style]);
 
 segment("eyeMode", [["solid", "Solid shapes"], ["separate", "Separate modules"]], () => S.eyeMode, (v) => S.eyeMode = v);
-segment("eyeOuter", [["square", "Square"], ["rounded", "Rounded"], ["circle", "Circle"]], () => S.eyeOuter, (v) => S.eyeOuter = v);
-segment("eyeInner", [["square", "Square"], ["rounded", "Rounded"], ["circle", "Circle"]], () => S.eyeInner, (v) => S.eyeInner = v);
+shapePicker("eyeOuter", ENABLED.frames.map((k) => [k, EYE_FRAMES[k].label, frameIcon(k)]), () => S.eyeOuter, (v) => S.eyeOuter = v);
+shapePicker("eyeInner", ENABLED.centers.map((k) => [k, EYE_CENTERS[k].label, centerIcon(k)]), () => S.eyeInner, (v) => S.eyeInner = v);
+segment("fillMode", [["solid", "Solid"], ["gradient", "Gradient"]], () => S.fillMode, (v) => S.fillMode = v);
+shapePicker("gradDir", GRAD_DIRS.map(([k, label]) => [k, label, `<i class="swatch" data-dir="${k}"></i>`]), () => S.gradDir, (v) => S.gradDir = v);
 segment("ecl", Object.keys(ECC).map((l) => [l, l, "~" + ECC[l].pct + "%"]), () => S.ecl, (v) => S.ecl = v);
 segment("logoShape", [["square", "Square"], ["circle", "Circle"]], () => S.logoShape, (v) => S.logoShape = v);
 segment("frame", [["none", "None"], ["border", "Border"], ["banner", "Border + label"], ["caption", "Caption only"]], () => S.frame, (v) => {
@@ -955,8 +1127,10 @@ function bindColor(key) {
   pick.addEventListener("input", () => { S[key] = pick.value; txt.value = pick.value; render(); });
   txt.addEventListener("input", () => { let v = txt.value.trim(); if (!v.startsWith("#")) v = "#" + v; if (HEX.test(v)) { S[key] = v.toLowerCase(); pick.value = S[key]; render(); } });
 }
-["fg", "bg", "eye", "frameColor", "capColor"].forEach(bindColor);
-function syncColorInputs() { for (const key of ["fg", "bg", "eye", "frameColor", "capColor"]) { $(key).value = S[key]; if (document.activeElement !== $(key + "Text")) $(key + "Text").value = S[key]; } }
+$("gradSwap").addEventListener("click", () => { [S.fg, S.fg2] = [S.fg2, S.fg]; render(); });
+const COLOR_KEYS = ["fg", "fg2", "bg", "eye", "frameColor", "capColor"];
+COLOR_KEYS.forEach(bindColor);
+function syncColorInputs() { for (const key of COLOR_KEYS) { $(key).value = S[key]; if (document.activeElement !== $(key + "Text")) $(key + "Text").value = S[key]; } }
 $("transparent").checked = S.transparent;
 $("transparent").addEventListener("change", (e) => { S.transparent = e.target.checked; render(); });
 $("eyeSame").checked = S.eyeSame;
@@ -1041,7 +1215,13 @@ function render() {
 
   const payload = buildPayload();
   $("payload").textContent = payload || "Fill in the fields above to generate a code.";
-  $("styleHint").textContent = STYLE_INFO.find((x) => x[0] === S.style)[1];
+  $("styleHint").textContent = styleDef().label;
+  $("scaleField").hidden = !!styleDef().fluid;
+  // gradient controls
+  const grad = S.fillMode === "gradient";
+  $("fg2Field").hidden = !grad; $("gradDirField").hidden = !grad;
+  $("fgLabel").textContent = grad ? "Start color" : "Modules";
+  for (const sw of document.querySelectorAll("#gradDir .swatch")) sw.style.background = gradientCss(sw.dataset.dir);
   $("eccHint").textContent = S.ecl + " · ~" + ECC[S.ecl].pct + "% recovery";
 
   // style-dependent controls
@@ -1059,6 +1239,7 @@ function render() {
   $("frameHint").textContent = { none: "None", border: "Border", banner: "Border + label", caption: "Caption" }[S.frame];
   $("dpiField").hidden = S.unit === "px";
   $("eye").disabled = $("eyeText").disabled = S.eyeSame;
+  $("eyeSame").checked = S.eyeSame; $("transparent").checked = S.transparent;
 
   // color and content warnings shown beside their controls
   fillWarnList($("contrastWarn"), colorChecks());
@@ -1225,11 +1406,12 @@ const SCAN = {
   denseWarnV: 15
 };
 // Full-size square modules read like a classic code; anything with gaps between modules needs more margin.
-const fullModules = () => S.style === "squares" && S.moduleScale >= 95;
+const fullModules = () => (S.style === "squares" && moduleScale() >= 0.95) || !!styleDef().fluid;
 // module size against density: denser codes need fuller modules
 function moduleSizeCheck(Q) {
-  const [badBelow, warnBelow] = SCAN.minScale.find((b) => Q.v <= b.maxV)[S.style];
-  const styleName = STYLE_INFO.find((x) => x[0] === S.style)[1], sc = S.moduleScale;
+  // styles without measured thresholds yet use the circles row, the strictest one
+  const band = SCAN.minScale.find((b) => Q.v <= b.maxV), [badBelow, warnBelow] = band[S.style] || band.circles;
+  const styleName = styleDef().label, sc = Math.round(moduleScale() * 100);
   if (sc < badBelow) return { level: "bad", text: `Modules at ${sc}% are too small for a code this dense (version ${Q.v}), and scanners often can't read it. Use at least ${Math.min(100, warnBelow)}% with ${styleName}, or shorten the content.` };
   if (sc < warnBelow) return { level: "warn", text: warnBelow > 100
     ? `${styleName} make a code this dense (version ${Q.v}) hard to read in dim light or from a distance. Squares at 100% are the most reliable, or shorten the content.`
@@ -1240,12 +1422,20 @@ function colorChecks() {
   const out = [];
   // rounded down to one decimal so the shown ratio never equals the target it falls short of
   const ratio = (a, b) => Math.floor(contrast(a, b) * 10) / 10;
-  const bgRef = S.transparent ? "#ffffff" : S.bg, cr = ratio(S.fg, bgRef);
+  const bgRef = S.transparent ? "#ffffff" : S.bg;
+  // a gradient is judged by its lighter end, the part of the code that is hardest to read
+  const grad = S.fillMode === "gradient", fills = grad ? [S.fg, S.fg2] : [S.fg];
+  const cr = Math.min(...fills.map((f) => ratio(f, bgRef))), lighter = fills.filter((f) => lum(f) > lum(bgRef)).length;
+  const subject = grad ? "The lighter end of the gradient has" : "The modules have";
   const [cBad, cWarn] = fullModules() ? SCAN.contrastFull : SCAN.contrastGapped;
-  const gapNote = fullModules() ? "" : " Gaps between modules lower the contrast a camera sees, so this style needs more.";
-  if (lum(S.fg) > lum(bgRef)) out.push({ level: "warn", text: "Light modules on a dark background are inverted. Scanners without inversion support can't read them at all; test with the phones your audience uses." });
-  else if (cr < cBad) out.push({ level: "bad", text: `Contrast is only ${cr.toFixed(1)}:1, too low for phones to read. Use at least ${cWarn}:1: darker modules or a lighter background.${gapNote}` });
-  else if (cr < cWarn) out.push({ level: "warn", text: `Contrast is ${cr.toFixed(1)}:1. Phones may struggle in poor light; aim for ${cWarn}:1 or more.${gapNote}` });
+  // In testing, where the light end lands mattered: on a corner eye it failed first.
+  const gradTip = !grad ? "" : S.gradDir === "radial" ? " A radial gradient puts the end color in the corners with the eyes, so make the end color the darker one."
+    : S.gradDir === "diag" ? "" : " A diagonal gradient keeps the light end in the one corner without an eye, which helps.";
+  const gapNote = (fullModules() ? "" : " Gaps between modules lower the contrast a camera sees, so this style needs more.") + gradTip;
+  if (lighter === fills.length) out.push({ level: "warn", text: "Light modules on a dark background are inverted. Scanners without inversion support can't read them at all; test with the phones your audience uses." });
+  else if (lighter) out.push({ level: "bad", text: "One end of the gradient is lighter than the background, so part of the code reads inverted and scanners can't decode it. Use two colors darker than the background." });
+  else if (cr < cBad) out.push({ level: "bad", text: `${subject} only ${cr.toFixed(1)}:1 contrast, too low for phones to read. Use at least ${cWarn}:1: darker modules or a lighter background.${gapNote}` });
+  else if (cr < cWarn) out.push({ level: "warn", text: `${subject} ${cr.toFixed(1)}:1 contrast. Phones may struggle in poor light; aim for ${cWarn}:1 or more.${gapNote}` });
   if (!S.eyeSame) {
     // solid eyes read like full-size modules; separate-module eyes like the module style
     const [eBad, eWarn] = (eyeMode() === "solid" || fullModules()) ? SCAN.contrastFull : SCAN.contrastGapped, ec = ratio(S.eye, bgRef);
@@ -1308,16 +1498,17 @@ function scanChecks(Q, L, modMm) {
 // Typical CO2 and diode lasers remove 0.1–0.2 mm (kerf). Webs are the strips of material left between neighbouring modules.
 const LASER = { webBad: 0.25, webWarn: 0.5, holeWarn: 0.5 };
 function laserChecks(Q, modMm) {
-  const out = [], s = S.moduleScale / 100;
+  const out = [], s = moduleScale();
   const bad = (text) => out.push({ level: "bad", text }), warn = (text) => out.push({ level: "warn", text });
-  if (s >= 0.999) bad("At 100% module size neighbouring modules touch and merge, so enclosed areas fall out. Lower the module size to leave material between them.");
+  if (styleDef().fluid) bad("Fluid modules join into larger shapes that enclose light areas, and those fall out when cut. Use a style with gaps between modules.");
+  else if (s >= 0.999) bad("At 100% module size neighbouring modules touch and merge, so enclosed areas fall out. Lower the module size to leave material between them.");
   else if (S.unit !== "px") {
     const web = (1 - s) * modMm, hole = s * modMm;
     if (web < LASER.webBad) bad(`Only ${web.toFixed(2)} mm of material is left between modules. A laser removes about 0.1–0.2 mm, so it will burn through. Make the code bigger or lower the module size.`);
     else if (web < LASER.webWarn) warn(`${web.toFixed(2)} mm of material between modules is fragile in wood and card. Aim for at least ${LASER.webWarn} mm: make the code bigger or lower the module size.`);
     if (hole < LASER.holeWarn) warn(`The holes are only ${hole.toFixed(2)} mm across, so they may not cut cleanly. Make the code bigger.`);
   }
-  if (eyeMode() === "solid") bad("Solid eye frames drop the material inside them. Switch the eye frame to Separate modules.");
+  if (eyeMode() === "solid" && !(EYE_FRAMES[S.eyeOuter] || {}).cuttable) bad("Solid eye frames drop the material inside them. Switch the eye frame to Separate modules.");
   if (frameMode() === "border" || frameMode() === "banner") bad("The border encloses the code, so the whole middle would fall out. Use Caption only or no frame.");
   if (frameMode() === "caption" && /[ABDOPQRabdegopq04689@&%]/.test(S.caption))
     warn("Letters such as O, A and B have enclosed centers that fall out when cut. Use a stencil font, or engrave the caption instead of cutting it.");
@@ -1382,7 +1573,8 @@ $("dlPng").addEventListener("click", () => {
 });
 
 // expose for testing
-window.__qr = { get state() { return S; }, get current() { return current; }, buildSVG, buildPayload, render, logoLimits, logoLoad, codeLayout, functionMask, ECC, RS_BLOCKS, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W), laserChecks: () => current && laserChecks(current, physical() / layout(current.n).W) };
+window.__qr = { get state() { return S; }, get current() { return current; }, buildSVG, buildPayload, render, logoLimits, logoLoad, codeLayout, functionMask, ECC, RS_BLOCKS,
+  MODULE_STYLES, EYE_FRAMES, EYE_CENTERS, ENABLED, modulesPath, styleIcon, frameIcon, centerIcon, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W), laserChecks: () => current && laserChecks(current, physical() / layout(current.n).W) };
 
 buildFields();
 render();
