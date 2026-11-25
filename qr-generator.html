@@ -1366,10 +1366,11 @@ const SCAN = {
   minScale: [
     { maxV: 4, squares: [65, 70], rounded: [65, 70], circles: [65, 75], leaf: [65, 70], plus: [65, 75] },
     { maxV: 9, squares: [65, 70], rounded: [65, 70], circles: [70, 75], leaf: [70, 75], plus: [70, 75] },
-    { maxV: 14, squares: [75, 80], rounded: [75, 85], circles: [80, 90], leaf: [85, 90], plus: [80, 90] },
-    { maxV: 19, squares: [80, 85], rounded: [80, 85], circles: [85, 90], leaf: [90, 95], plus: [85, 90] },
-    { maxV: 24, squares: [90, 95], rounded: [85, 90], circles: [90, 95], leaf: [90, 95], plus: [90, 95] },
-    { maxV: 40, squares: [95, 100], rounded: [95, 100], circles: [95, 101], leaf: [95, 100], plus: [95, 101] }
+    { maxV: 14, squares: [75, 80], rounded: [75, 85], circles: [80, 90], leaf: [85, 90], plus: [85, 90] },
+    // Leaf and Plus at 90% failed on version 17 (both payloads) but passed on version 20, so below 95% counts as failing for both bands
+    { maxV: 19, squares: [80, 85], rounded: [80, 85], circles: [85, 90], leaf: [95, 95], plus: [95, 95] },
+    { maxV: 24, squares: [90, 95], rounded: [85, 90], circles: [90, 95], leaf: [95, 95], plus: [95, 95] },
+    { maxV: 40, squares: [95, 100], rounded: [95, 100], circles: [95, 101], leaf: [95, 101], plus: [95, 101] }
   ],
   // contrast ratio [fails below, risky below]: full-size modules tolerate less contrast than gapped ones
   contrastFull: [2.2, 3], contrastGapped: [2.8, 3.5],
