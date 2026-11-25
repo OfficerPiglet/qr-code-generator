@@ -895,6 +895,13 @@ const regularPolygon = (cx, cy, r, k, deg) => poly(Array.from({ length: k }, (_,
 // and both sizes tried that way (as tall as the eye, or as wide) failed to scan.
 const HEX_TURN = [45, 135, 315];                                  // first corner, per eye: top-left, top-right, bottom-left
 const HEX_R = Math.cos(Math.PI / 12) / Math.cos(Math.PI / 6);     // corner radius for a half-width of 1 (about 1.115)
+// How far the eye frames reach past their 7×7 box, in modules. Only the hexagon does: two of its corners point a little
+// sideways, about a quarter module past the eye's edge, so layout() always leaves that much margin, even with no quiet zone.
+function eyeOverhang() {
+  if (eyeMode() === "separate" || S.eyeOuter !== "hexagon") return 0;
+  const half = 3.5 - (1 - moduleScale()) / 2;                       // half of ringBox's outer width, 7 − 2o
+  return Math.max(0, Math.ceil((half * HEX_R * Math.cos(Math.PI / 12) - 3.5) * 100) / 100);
+}
 // Radii by role: the corner pointing at the middle of the code (inner), the one pointing away (outer), and the other two.
 const roleRadii = (i, inner, outer, side) => { const r = [side, side, side, side]; r[[2, 3, 1][i]] = inner; r[[0, 1, 3][i]] = outer; return r; };
 
@@ -1003,7 +1010,7 @@ function frameMode(code = activeCode()) {
   return S.frame;
 }
 function layout(n, code = activeCode()) {
-  const q = +S.quiet, codeW = n + 2 * q, t = +S.frameT, B = +S.capSize * 1.9, fm = frameMode(code);
+  const q = Math.max(+S.quiet, eyeOverhang()), codeW = n + 2 * q, t = +S.frameT, B = +S.capSize * 1.9, fm = frameMode(code);
   let W = codeW, H = codeW, ox = q, oy = q, capY = null, codeBox = [0, 0];
   if (fm === "border") { W = H = codeW + 2 * t; ox = oy = t + q; codeBox = [t, t]; }
   else if (fm === "banner") {
