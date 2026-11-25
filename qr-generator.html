@@ -49,7 +49,7 @@
 * { box-sizing: border-box; }
 /* hidden controls must stay hidden even when a class sets display (flex or grid) */
 [hidden] { display: none !important; }
-body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.45;
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.45;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
 .wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
 header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -57,10 +57,15 @@ h1 { font-family: var(--font-display); font-size: 26px; letter-spacing: -.01em; 
 .sub { color: var(--muted); margin: 0; }
 .app { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 20px; align-items: start; }
 .controls { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.preview-col { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+/* The preview column stays in view while the controls scroll. When it's taller than the window it scrolls on its own,
+   so its lower cards never end up out of reach. Its height leaves room for the page's bottom padding (40px),
+   so it doesn't get pushed up at the end of the page. */
+.preview-col { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); min-width: 0; display: flex; flex-direction: column; gap: 12px;
+  max-height: calc(100vh - env(safe-area-inset-top, 0px) - 52px); overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; }
+.preview-col > * { flex-shrink: 0; }
 @media (max-width: 880px) {
   .app { grid-template-columns: minmax(0, 1fr); }
-  .preview-col { position: static; order: -1; }
+  .preview-col { position: static; order: -1; max-height: none; overflow: visible; }
 }
 details.sec { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 details.sec > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -89,12 +94,6 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .seg button:last-child { border-right: 0; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .seg button small { display: block; font-family: var(--font-mono); font-size: 11px; opacity: .8; }
-.styles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.style-card { font: inherit; text-align: left; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 9px; padding: 10px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
-.style-card svg { width: 100%; height: auto; max-width: 84px; }
-.style-card b { font-family: var(--font-display); font-size: 14px; }
-.style-card span { font-size: 12px; color: var(--muted); }
-.style-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
 /* smaller icon cards: eye frames, eye centers, gradient directions */
 .shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; }
 .shape-card { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 8px 4px 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
@@ -236,10 +235,10 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
         <div class="sec-body">
           <div class="field">
             <span class="lbl">Modules</span>
-            <div class="styles" id="styleCards" role="group" aria-label="Module style"></div>
+            <div class="shapes" id="styleCards" role="group" aria-label="Module style"></div>
           </div>
           <div class="field" id="scaleField">
-            <label for="moduleScale">Module size <span style="font-weight:400">(below 100% leaves material between modules)</span></label>
+            <label for="moduleScale">Module size <span style="font-weight:400">(below 100% leaves gaps between modules)</span></label>
             <div class="range-row"><input type="range" id="moduleScale" min="65" max="100" step="1"><output id="moduleScaleOut"></output></div>
             <p class="banner warn" id="scaleNote" hidden>Below 75%, dense codes get hard to scan. Make the code bigger or keep modules at 75% or more.</p>
           </div>
@@ -250,10 +249,13 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <div class="field" id="eyeModeField">
             <span class="lbl">Eye frame construction</span>
             <div class="seg" id="eyeMode"></div>
-            <p class="note" id="eyeModeNote"></p>
           </div>
           <div class="stack" id="eyeShapeRow">
-            <div class="field" id="eyeOuterField"><span class="lbl">Eye frame</span><div class="shapes" id="eyeOuter" role="group" aria-label="Eye frame"></div></div>
+            <div class="field" id="eyeOuterField">
+              <span class="lbl" id="eyeOuterLabel">Eye frame</span>
+              <div class="shapes" id="eyeOuter" role="group" aria-label="Eye frame shape"></div>
+              <div class="shapes" id="eyeRing" role="group" aria-label="Module shape for the eye frame" hidden></div>
+            </div>
             <div class="field"><span class="lbl">Eye center</span><div class="shapes" id="eyeInner" role="group" aria-label="Eye center"></div></div>
           </div>
         </div>
@@ -403,19 +405,6 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
       </div>
       <div class="strip" id="codeStrip" role="group" aria-label="All codes in this set" hidden></div>
       <div class="card">
-        <dl class="specs" id="specs"></dl>
-      </div>
-      <div class="card" id="checksCard">
-        <div class="check-block">
-          <div class="check-head"><span class="lbl">Scanning</span><span class="pill" id="scanPill"></span></div>
-          <ul class="issues" id="scanIssues"></ul>
-        </div>
-        <div class="check-block">
-          <div class="check-head"><span class="lbl">Laser cutting</span><span class="pill" id="laserPill"></span></div>
-          <ul class="issues" id="laserIssues"></ul>
-        </div>
-      </div>
-      <div class="card">
         <div class="exports">
           <button class="btn primary" id="dlSvg" type="button">Download SVG</button>
           <button class="btn primary" id="dlPng" type="button">Download PNG</button>
@@ -426,6 +415,13 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <button class="btn primary" id="dlAll" type="button">Download all (ZIP)</button>
         </div>
         <div class="status-row"><p id="status" role="status"></p><button class="btn" id="undoBtn" type="button" hidden>Undo</button></div>
+      </div>
+      <div class="card" id="checksCard">
+        <div class="check-head"><span class="lbl">Scanning</span><span class="pill" id="scanPill"></span></div>
+        <ul class="issues" id="scanIssues"></ul>
+      </div>
+      <div class="card">
+        <dl class="specs" id="specs"></dl>
       </div>
     </aside>
   </div>
@@ -455,10 +451,18 @@ const FONTS = {
   serif: "Georgia, 'Times New Roman', serif",
   mono: "'Courier New', Courier, monospace"
 };
-// A four-point spark: no rings or nested squares, which scanners can mistake for a corner eye.
-const SAMPLE_LOGO = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>' +
-  '<path d="M50 14 L59 41 L86 50 L59 59 L50 86 L41 59 L14 50 L41 41 Z" fill="#fff"/></svg>');
+const svgData = (svg) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+// Sample logo for a made-up brand: a leaf with a midrib. It has no rings or nested squares,
+// which scanners can mistake for a corner eye, so it raises no warning.
+const SAMPLE_LOGO = svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>' +
+  '<path d="M24 78C24 46 44 26 78 22C76 56 56 76 24 78Z" fill="#fff"/><path d="M30 72L62 40" stroke="#1d6b57" stroke-width="5" stroke-linecap="round"/></svg>');
+// earlier sample logos; saved settings that still use one get the current sample instead
+const OLD_SAMPLE_LOGOS = [
+  svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>' +
+    '<circle cx="50" cy="50" r="27" fill="none" stroke="#fff" stroke-width="11"/><rect x="56" y="56" width="11" height="26" rx="5.5" transform="rotate(-45 61.5 69)" fill="#fff"/></svg>'),
+  svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>' +
+    '<path d="M50 14 L59 41 L86 50 L59 59 L50 86 L41 59 L14 50 L41 41 Z" fill="#fff"/></svg>')
+];
 
 const TYPES = {
   url:   { label: "Link", fields: [{ k: "url", label: "Website address", type: "url", ph: "https://example.com", full: true }] },
@@ -519,7 +523,7 @@ const DEFAULTS = {
   // named = the name was typed by hand, so it no longer follows the type.
   codes: [{ name: "Link", named: false, type: "url", fields: SAMPLE_FIELDS, caption: "" }], active: 0,
   matchDensity: true, zipFormat: "svg",
-  style: "circles", moduleScale: 85, moduleRound: 30, eyeMode: "solid", eyeOuter: "rounded", eyeInner: "rounded",
+  style: "circles", moduleScale: 85, moduleRound: 30, eyeMode: "solid", eyeOuter: "rounded", eyeInner: "rounded", eyeRingStyle: "circles",
   ecl: "H", minVersion: 0,
   logo: SAMPLE_LOGO, logoFrac: null, logoPad: 0.6, logoShape: "square",
   fg: "#15211d", bg: "#ffffff", transparent: false, eyeSame: false, eye: "#1d6b57",
@@ -553,10 +557,14 @@ try {
     // settings saved by the older Standard/Offset styles
     if (S.style === "standard") { S.style = "squares"; S.moduleScale = 100; }
     else if (S.style === "offset") S.style = "squares";
-    if (!["squares", "rounded", "circles", "leaf", "plus", "fluid"].includes(S.style)) S.style = "circles";
+    if (!["squares", "rounded", "circles", "leaf", "fluid"].includes(S.style)) S.style = "circles";
+    // before the eye frame had its own module shape, separate frames used the data modules' shape
+    if (!saved.eyeRingStyle) S.eyeRingStyle = ["squares", "rounded", "circles", "leaf"].includes(S.style) ? S.style : "squares";
     delete S.eyeCenterSolid;
     // below 65% codes failed even clean renders in testing, so the slider stops there
     S.moduleScale = Math.max(65, Math.min(100, +S.moduleScale || 85));
+    // an earlier sample logo becomes the current one, at its recommended size
+    if (OLD_SAMPLE_LOGOS.includes(S.logo)) { S.logo = SAMPLE_LOGO; S.logoFrac = null; }
   }
 } catch (e) { /* storage unavailable */ }
 let saveTimer = null;
@@ -867,15 +875,6 @@ function rr4(x, y, w, h, radii) {
 }
 const poly = (pts) => "M" + pts.map(([x, y]) => `${fx(x)} ${fx(y)}`).join("L") + "Z";
 const circleAt = (cx, cy, r) => rr4(cx - r, cy - r, 2 * r, 2 * r, [r, r, r, r]);
-// squircle: |x|^4 + |y|^4 = a^4
-function squircle(cx, cy, a, steps) {
-  const pts = [];
-  for (let i = 0; i < steps; i++) {
-    const t = (i / steps) * 2 * Math.PI, c = Math.cos(t), s = Math.sin(t);
-    pts.push([cx + a * Math.sign(c) * Math.sqrt(Math.abs(c)), cy + a * Math.sign(s) * Math.sqrt(Math.abs(s))]);
-  }
-  return poly(pts);
-}
 const octagon = (x, y, w, c) => poly([[x + c, y], [x + w - c, y], [x + w, y + c], [x + w, y + w - c], [x + w - c, y + w], [x + c, y + w], [x, y + w - c], [x, y + c]]);
 // Moves every edge of a clockwise polygon inward by t and joins them with sharp (mitred) corners,
 // so a ring built from an outline and its inset keeps the same thickness everywhere.
@@ -892,9 +891,7 @@ function insetPolygon(pts, t) {
     return [a.px + a.dx * k, a.py + a.dy * k];
   });
 }
-// Outlines filling a w-wide box, clockwise: a plus (square with its corners cut away by c) and a hexagon pointing left and right.
-const plusOutline = (X, Y, w, c) => [[X + c, Y], [X + w - c, Y], [X + w - c, Y + c], [X + w, Y + c], [X + w, Y + w - c], [X + w - c, Y + w - c],
-  [X + w - c, Y + w], [X + c, Y + w], [X + c, Y + w - c], [X, Y + w - c], [X, Y + c], [X + c, Y + c]];
+// Outline of a hexagon pointing left and right, filling a w-wide box, clockwise.
 const hexOutline = (X, Y, w) => [[X, Y + w / 2], [X + w / 4, Y], [X + 3 * w / 4, Y], [X + w, Y + w / 2], [X + 3 * w / 4, Y + w], [X + w / 4, Y + w]];
 // Radii by role: the corner pointing at the middle of the code (inner), the one pointing away (outer), and the other two.
 const roleRadii = (i, inner, outer, side) => { const r = [side, side, side, side]; r[[2, 3, 1][i]] = inner; r[[0, 1, 3][i]] = outer; return r; };
@@ -910,17 +907,17 @@ const EYE_FRAMES = {
   square: { label: "Square", path: (b) => ring(b, Z4) },
   soft: { label: "Soft", path: (b) => ring(b, [0.9, 0.9, 0.9, 0.9]) },
   rounded: { label: "Rounded", path: (b) => { const R = ringBox(b).ow * 0.28; return ring(b, [R, R, R, R]); } },
-  squircle: { label: "Squircle", path: (b) => { const f = ringBox(b), cx = b.x + 3.5, cy = b.y + 3.5; return squircle(cx, cy, f.ow / 2, 64) + squircle(cx, cy, f.hw / 2, 64); } },
   circle: { label: "Circle", path: (b) => { const R = ringBox(b).ow / 2; return ring(b, [R, R, R, R]); } },
   teardrop: { label: "Teardrop", path: (b) => { const R = ringBox(b).ow * 0.45; return ring(b, roleRadii(b.i, 0, R, R)); } },
+  // sharp corners point at the middle of the code and out to the corner; the other two are round
+  leaf: { label: "Leaf", path: (b) => { const R = ringBox(b).ow * 0.45; return ring(b, roleRadii(b.i, 0, 0, R)); } },
   octagon: { label: "Octagon", path: (b) => { const f = ringBox(b), c = f.ow * 0.24; return octagon(f.X, f.Y, f.ow, c) + octagon(f.X + f.th, f.Y + f.th, f.hw, Math.max(0, c - f.th * (2 - Math.SQRT2))); } },
   hexagon: { label: "Hexagon", path: (b) => { const f = ringBox(b), out = hexOutline(f.X, f.Y, f.ow); return poly(out) + poly(insetPolygon(out, f.th)); } },
   diamond: { label: "Diamond", path: (b) => {
     // one module thick along the middle row and column, where scanners measure the eye
     const cx = b.x + 3.5, cy = b.y + 3.5, dia = (r) => poly([[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]);
     return dia(3.5 - b.o) + dia(2.5 + b.o);
-  } },
-  plus: { label: "Plus", path: (b) => { const f = ringBox(b), out = plusOutline(f.X, f.Y, f.ow, f.ow * 0.215); return poly(out) + poly(insetPolygon(out, f.th)); } }
+  } }
 };
 
 // Eye centers: the solid 3x3 block in the middle of each eye. Filled non-zero, so overlapping parts merge.
@@ -931,33 +928,35 @@ const EYE_CENTERS = {
   square: { label: "Square", reach: 3, path: (b) => { const c = centerBox(b); return rr4(c.X, c.Y, c.w, c.w, Z4); } },
   soft: { label: "Soft", reach: 2.74, path: (b) => { const c = centerBox(b), R = c.w * 0.15; return rr4(c.X, c.Y, c.w, c.w, [R, R, R, R]); } },
   rounded: { label: "Rounded", reach: 2.47, path: (b) => { const c = centerBox(b), R = c.w * 0.3; return rr4(c.X, c.Y, c.w, c.w, [R, R, R, R]); } },
-  squircle: { label: "Squircle", reach: 2.52, path: (b) => { const c = centerBox(b); return squircle(c.cx, c.cy, c.w / 2, 48); } },
   circle: { label: "Circle", reach: 2.12, path: (b) => { const c = centerBox(b); return circleAt(c.cx, c.cy, c.w / 2); } },
   teardrop: { label: "Teardrop", reach: 3, path: (b) => { const c = centerBox(b), R = c.w * 0.5; return rr4(c.X, c.Y, c.w, c.w, roleRadii(b.i, 0, R, R)); } },
+  leaf: { label: "Leaf", reach: 3, path: (b) => { const c = centerBox(b), R = c.w * 0.5; return rr4(c.X, c.Y, c.w, c.w, roleRadii(b.i, 0, 0, R)); } },
   octagon: { label: "Octagon", reach: 2.13, path: (b) => { const c = centerBox(b); return octagon(c.X, c.Y, c.w, c.w * 0.29); } },
   hexagon: { label: "Hexagon", reach: 2.05, path: (b) => {
     const c = centerBox(b), t = c.w * 0.067;
     return poly([[c.X, c.cy], [c.X + c.w * 0.25, c.Y + t], [c.X + c.w * 0.75, c.Y + t], [c.X + c.w, c.cy], [c.X + c.w * 0.75, c.Y + c.w - t], [c.X + c.w * 0.25, c.Y + c.w - t]]);
   } },
-  diamond: { label: "Diamond", reach: 1.5, path: (b) => { const c = centerBox(b); return poly([[c.cx, c.Y], [c.X + c.w, c.cy], [c.cx, c.Y + c.w], [c.X, c.cy]]); } },
-  plus: { label: "Plus", reach: 2.13, path: (b) => { const c = centerBox(b), a = c.w * 0.42; return rr4(c.X, c.cy - a / 2, c.w, a, Z4) + rr4(c.cx - a / 2, c.Y, a, c.w, Z4); } }
+  diamond: { label: "Diamond", reach: 1.5, path: (b) => { const c = centerBox(b); return poly([[c.cx, c.Y], [c.X + c.w, c.cy], [c.cx, c.Y + c.w], [c.X, c.cy]]); } }
 };
 
 // Module styles. cell() draws one module; "fluid" joins neighbouring modules into blobs.
 const MODULE_STYLES = {
-  squares: { label: "Squares", desc: "Square modules", cell: (x, y, s, o) => rr4(x + o, y + o, s, s, Z4) },
-  rounded: { label: "Rounded", desc: "Rounded corners", cell: (x, y, s, o) => { const R = s * S.moduleRound / 100; return rr4(x + o, y + o, s, s, [R, R, R, R]); } },
-  circles: { label: "Circles", desc: "Round dots", cell: (x, y, s) => circleAt(x + 0.5, y + 0.5, s / 2) },
-  leaf: { label: "Leaf", desc: "Two round corners", cell: (x, y, s, o) => rr4(x + o, y + o, s, s, [s / 2, 0, s / 2, 0]) },
-  plus: { label: "Plus", desc: "Small crosses", cell: (x, y, s, o) => { const a = s * 0.45; return rr4(x + o, y + 0.5 - a / 2, s, a, Z4) + rr4(x + 0.5 - a / 2, y + o, a, s, Z4); } },
-  fluid: { label: "Fluid", desc: "Joined blobs", fluid: true, cell: (x, y, s, o) => { const R = s * 0.35; return rr4(x + o, y + o, s, s, [R, R, R, R]); } }
+  squares: { label: "Squares", cell: (x, y, s, o) => rr4(x + o, y + o, s, s, Z4) },
+  rounded: { label: "Rounded", cell: (x, y, s, o) => { const R = s * S.moduleRound / 100; return rr4(x + o, y + o, s, s, [R, R, R, R]); } },
+  circles: { label: "Circles", cell: (x, y, s) => circleAt(x + 0.5, y + 0.5, s / 2) },
+  leaf: { label: "Leaf", cell: (x, y, s, o) => rr4(x + o, y + o, s, s, [s / 2, 0, s / 2, 0]) },
+  fluid: { label: "Fluid", fluid: true, cell: (x, y, s, o) => { const R = s * 0.35; return rr4(x + o, y + o, s, s, [R, R, R, R]); } }
 };
+// Module shapes an eye frame can be built from when it's made of separate modules (fluid would join them back into one ring).
+const RING_STYLES = ["squares", "rounded", "circles", "leaf"];
 // Eye shapes picked when a module style is chosen (frame, center); they can be changed afterwards.
-const STYLE_EYES = { squares: ["square", "square"], rounded: ["rounded", "rounded"], circles: ["rounded", "rounded"], leaf: ["teardrop", "teardrop"], plus: ["plus", "plus"], fluid: ["rounded", "rounded"] };
+const STYLE_EYES = { squares: ["square", "square"], rounded: ["rounded", "rounded"], circles: ["rounded", "rounded"], leaf: ["leaf", "leaf"], fluid: ["rounded", "rounded"] };
 const styleDef = () => MODULE_STYLES[S.style] || MODULE_STYLES.squares;
-// saved settings may name shapes that no longer exist
-if (!EYE_FRAMES[S.eyeOuter]) S.eyeOuter = "square";
-if (!EYE_CENTERS[S.eyeInner]) S.eyeInner = "square";
+// saved settings may name shapes that no longer exist; dropped ones get the closest kept shape
+const DROPPED_EYES = { squircle: "soft", plus: "square" };
+if (!EYE_FRAMES[S.eyeOuter]) S.eyeOuter = DROPPED_EYES[S.eyeOuter] || "square";
+if (!EYE_CENTERS[S.eyeInner]) S.eyeInner = DROPPED_EYES[S.eyeInner] || "square";
+if (!RING_STYLES.includes(S.eyeRingStyle)) S.eyeRingStyle = RING_STYLES.includes(S.style) ? S.style : "squares";
 
 // Path for all data modules; dark(r, c) says whether a module is drawn there.
 function modulesPath(n, dark, styleKey, s) {
@@ -1042,9 +1041,10 @@ function buildSVG(Q, forExport, gid = "qrfill") {
   [[0, 0], [0, n - 7], [n - 7, 0]].forEach(([R, C], i) => {
     const b = { x: C, y: R, o, s, i };
     if (eyeMode() === "separate") {
-      // outer ring drawn as separate modules in the module style
+      // outer ring drawn as separate modules, in a module shape chosen apart from the data modules
+      const ringCell = (MODULE_STYLES[S.eyeRingStyle] || MODULE_STYLES.squares).cell;
       for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++)
-        if ((r === 0 || r === 6 || c === 0 || c === 6) && m[R + r][C + c]) frames += cell(C + c, R + r);
+        if ((r === 0 || r === 6 || c === 0 || c === 6) && m[R + r][C + c]) frames += ringCell(C + c, R + r, s, o);
     } else frames += frameDef.path(b);
     centers += centerDef.path(b);
   });
@@ -1278,7 +1278,13 @@ function styleIcon(key) {
 }
 const frameIcon = (key) => iconSvg("-0.3 -0.3 7.6 7.6", EYE_FRAMES[key].path({ x: 0, y: 0, o: 0, s: 1, i: 0 }), true);
 const centerIcon = (key) => iconSvg("1.85 1.85 3.3 3.3", EYE_CENTERS[key].path({ x: 0, y: 0, o: 0, s: 1, i: 0 }));
-// small icon cards with labels (eye frames, eye centers, gradient directions)
+// an eye frame built from separate modules of one shape: a small 4×4 ring, so each module stays big enough to read
+function ringIcon(key) {
+  let d = "";
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (r === 0 || r === 3 || c === 0 || c === 3) d += MODULE_STYLES[key].cell(c, r, 0.84, 0.08);
+  return iconSvg("-0.2 -0.2 4.4 4.4", d);
+}
+// small icon cards with labels (module styles, eye frames, eye centers, gradient directions)
 function shapePicker(id, items, getVal, setVal) {
   const el = $(id); el.innerHTML = "";
   for (const [key, label, icon] of items) {
@@ -1291,22 +1297,16 @@ function shapePicker(id, items, getVal, setVal) {
   segs.push([el, getVal]);
 }
 
-// module style cards
-for (const key of Object.keys(MODULE_STYLES)) {
-  const st = MODULE_STYLES[key], b = document.createElement("button");
-  b.type = "button"; b.className = "style-card"; b.dataset.v = key;
-  b.innerHTML = styleIcon(key) + `<b>${escXml(st.label)}</b><span>${escXml(st.desc)}</span>`;
-  b.addEventListener("click", () => {
-    S.style = key;
-    [S.eyeOuter, S.eyeInner] = STYLE_EYES[key] || ["square", "square"];
-    syncSegments(); render();
-  });
-  $("styleCards").appendChild(b);
-}
-segs.push([$("styleCards"), () => S.style]);
+// module styles: choosing one also picks matching eye shapes, which can be changed afterwards
+shapePicker("styleCards", Object.keys(MODULE_STYLES).map((k) => [k, MODULE_STYLES[k].label, styleIcon(k)]), () => S.style, (v) => {
+  S.style = v;
+  [S.eyeOuter, S.eyeInner] = STYLE_EYES[v] || ["square", "square"];
+});
 
 segment("eyeMode", [["solid", "Solid shapes"], ["separate", "Separate modules"]], () => S.eyeMode, (v) => S.eyeMode = v);
 shapePicker("eyeOuter", Object.keys(EYE_FRAMES).map((k) => [k, EYE_FRAMES[k].label, frameIcon(k)]), () => S.eyeOuter, (v) => S.eyeOuter = v);
+// with separate modules, the eye frame is built from its own module shape, set apart from the other modules
+shapePicker("eyeRing", RING_STYLES.map((k) => [k, MODULE_STYLES[k].label, ringIcon(k)]), () => S.eyeRingStyle, (v) => S.eyeRingStyle = v);
 shapePicker("eyeInner", Object.keys(EYE_CENTERS).map((k) => [k, EYE_CENTERS[k].label, centerIcon(k)]), () => S.eyeInner, (v) => S.eyeInner = v);
 segment("fillMode", [["solid", "Solid"], ["gradient", "Gradient"]], () => S.fillMode, (v) => S.fillMode = v);
 shapePicker("gradDir", GRAD_DIRS.map(([k, label]) => [k, label, `<i class="swatch" data-dir="${k}"></i>`]), () => S.gradDir, (v) => S.gradDir = v);
@@ -1520,11 +1520,11 @@ function render() {
   $("eccHint").textContent = S.ecl + " · ~" + ECC[S.ecl].pct + "% recovery";
 
   // style-dependent controls
-  $("eyeOuterField").hidden = eyeMode() === "separate";
-  $("roundField").hidden = S.style !== "rounded";
-  $("eyeModeNote").textContent = eyeMode() === "separate"
-    ? "Each eye frame is built from separate modules, so the material inside stays attached when cut."
-    : "A solid eye frame can't be laser cut: the material inside the ring falls out.";
+  // separate modules: the eye frame picker shows module shapes instead of solid frame shapes
+  const sep = eyeMode() === "separate";
+  $("eyeOuter").hidden = sep; $("eyeRing").hidden = !sep;
+  $("eyeOuterLabel").textContent = sep ? "Eye frame modules" : "Eye frame";
+  $("roundField").hidden = !(S.style === "rounded" || (sep && S.eyeRingStyle === "rounded"));
   // frame controls
   $("frameControls").hidden = S.frame === "none";
   $("borderRow").hidden = !(S.frame === "border" || S.frame === "banner");
@@ -1661,11 +1661,6 @@ function updateMeta(Q) {
   showChecks($("scanPill"), $("scanIssues"), scan,
     { bad: "Likely to fail", warn: "Test before printing", ok: "Should scan reliably" },
     "No problems found. Still scan a test print with your phone before a big run.");
-
-  // laser readiness
-  showChecks($("laserPill"), $("laserIssues"), laserChecks(Q, modMm),
-    { bad: "Not laser-cuttable", warn: "Cuttable with notes", ok: "Laser-cut ready" },
-    "Every dark shape is a separate island with material around it.");
 }
 
 function fillWarnList(el, items) {
@@ -1691,13 +1686,13 @@ function showChecks(pill, list, items, labels, okText) {
 const SCAN = {
   // Module size (%) per style and density: [fails below, risky below]. Denser codes need fuller modules.
   minScale: [
-    { maxV: 4, squares: [65, 70], rounded: [65, 70], circles: [65, 75], leaf: [65, 70], plus: [65, 75] },
-    { maxV: 9, squares: [65, 70], rounded: [65, 70], circles: [70, 75], leaf: [70, 75], plus: [70, 75] },
-    { maxV: 14, squares: [75, 80], rounded: [75, 85], circles: [80, 90], leaf: [85, 90], plus: [85, 90] },
-    // Leaf and Plus at 90% failed on version 17 (both payloads) but passed on version 20, so below 95% counts as failing for both bands
-    { maxV: 19, squares: [80, 85], rounded: [80, 85], circles: [85, 90], leaf: [95, 95], plus: [95, 95] },
-    { maxV: 24, squares: [90, 95], rounded: [85, 90], circles: [90, 95], leaf: [95, 95], plus: [95, 95] },
-    { maxV: 40, squares: [95, 100], rounded: [95, 100], circles: [95, 101], leaf: [95, 101], plus: [95, 101] }
+    { maxV: 4, squares: [65, 70], rounded: [65, 70], circles: [65, 75], leaf: [65, 70] },
+    { maxV: 9, squares: [65, 70], rounded: [65, 70], circles: [70, 75], leaf: [70, 75] },
+    { maxV: 14, squares: [75, 80], rounded: [75, 85], circles: [80, 90], leaf: [85, 90] },
+    // Leaf at 90% failed on version 17 (both payloads) but passed on version 20, so below 95% counts as failing for both bands
+    { maxV: 19, squares: [80, 85], rounded: [80, 85], circles: [85, 90], leaf: [95, 95] },
+    { maxV: 24, squares: [90, 95], rounded: [85, 90], circles: [90, 95], leaf: [95, 95] },
+    { maxV: 40, squares: [95, 100], rounded: [95, 100], circles: [95, 101], leaf: [95, 101] }
   ],
   // contrast ratio [fails below, risky below]: full-size modules tolerate less contrast than gapped ones
   contrastFull: [2.2, 3], contrastGapped: [2.8, 3.5],
@@ -1755,11 +1750,10 @@ function scanChecks(Q, L, modMm) {
   const ms = moduleSizeCheck(Q);
   if (ms) out.push(ms);
   // eye shape combinations that tested badly
-  if (eyeMode() === "separate" && S.style === "plus")
-    bad("An eye frame built from plus-shaped modules doesn't read as an eye, so scanners can't find the code. Use solid eye frames with Plus modules. For laser cutting, use Squares, Rounded, Circles or Leaf.");
   if (eyeMode() === "solid" && S.eyeOuter === "diamond") {
     const o = (1 - moduleScale()) / 2, reach = (EYE_CENTERS[S.eyeInner] || EYE_CENTERS.square).reach * (1.5 - o) / 1.5;
-    if (reach > 2.5 + o - 0.02) warn(`The ${EYE_CENTERS[S.eyeInner].label.toLowerCase()} eye center pokes into the diamond frame, which makes the eyes harder for scanners to find. Diamond, Circle, Plus, Octagon and Hexagon centers fit inside it.`);
+    const fits = Object.values(EYE_CENTERS).filter((c) => c.reach <= 2.48).map((c) => c.label);
+    if (reach > 2.5 + o - 0.02) warn(`The ${EYE_CENTERS[S.eyeInner].label.toLowerCase()} eye center pokes into the diamond frame, which makes the eyes harder for scanners to find. ${listText(fits)} centers fit inside it.`);
   }
   out.push(...colorChecks());
 
@@ -1800,30 +1794,6 @@ function scanChecks(Q, L, modMm) {
   // density
   if (Q.v >= SCAN.denseWarnV) warn(`This is a dense code (version ${Q.v}). Phones need a closer, steadier shot. Shorter content makes it easier to scan` + ((Q.code || activeCode()).type === "url" ? "; a link shortener helps." : "."));
 
-  return out;
-}
-
-/* ---------- laser checks ---------- */
-// Typical CO2 and diode lasers remove 0.1–0.2 mm (kerf). Webs are the strips of material left between neighbouring modules.
-const LASER = { webBad: 0.25, webWarn: 0.5, holeWarn: 0.5 };
-function laserChecks(Q, modMm) {
-  const out = [], s = moduleScale();
-  const bad = (text) => out.push({ level: "bad", text }), warn = (text) => out.push({ level: "warn", text });
-  if (styleDef().fluid) bad("Fluid modules join into larger shapes that enclose light areas, and those fall out when cut. Use a style with gaps between modules.");
-  else if (s >= 0.999) bad("At 100% module size neighbouring modules touch and merge, so enclosed areas fall out. Lower the module size to leave material between them.");
-  else if (S.unit !== "px") {
-    const web = (1 - s) * modMm, hole = s * modMm;
-    if (web < LASER.webBad) bad(`Only ${web.toFixed(2)} mm of material is left between modules. A laser removes about 0.1–0.2 mm, so it will burn through. Make the code bigger or lower the module size.`);
-    else if (web < LASER.webWarn) warn(`${web.toFixed(2)} mm of material between modules is fragile in wood and card. Aim for at least ${LASER.webWarn} mm: make the code bigger or lower the module size.`);
-    if (hole < LASER.holeWarn) warn(`The holes are only ${hole.toFixed(2)} mm across, so they may not cut cleanly. Make the code bigger.`);
-  }
-  if (eyeMode() === "solid") bad("Solid eye frames drop the material inside them. Switch the eye frame to Separate modules.");
-  const code = Q.code || activeCode(), fm = frameMode(code);
-  if (fm === "border" || fm === "banner") bad("The border encloses the code, so the whole middle would fall out. Use Caption only or no frame.");
-  if (fm === "caption" && /[ABDOPQRabdegopq04689@&%]/.test(captionText(code)))
-    warn("Letters such as O, A and B have enclosed centers that fall out when cut. Use a stencil font, or engrave the caption instead of cutting it.");
-  if (S.logo && Q.logoK) warn("The logo is a picture. Trace it as vector shapes in your laser software before cutting.");
-  if (S.unit === "px") out.push({ level: "info", text: "Set the size in mm or inches to check the material left between modules." });
   return out;
 }
 
@@ -1926,7 +1896,7 @@ $("dlAll").addEventListener("click", async () => {
 // expose for testing
 window.__qr = { get state() { return S; }, get current() { return current; }, buildSVG, buildPayload, render, logoLimits, logoLoad, codeLayout, functionMask, ECC, RS_BLOCKS,
   MODULE_STYLES, EYE_FRAMES, EYE_CENTERS, STYLE_EYES, modulesPath, styleIcon, frameIcon, centerIcon,
-  PLATFORMS, TYPES, activeCode, buildAll, buildZip, selectCode, addCodes, removeCode, fileBase, exportSVG, get built() { return built; }, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W), laserChecks: () => current && laserChecks(current, physical() / layout(current.n).W) };
+  PLATFORMS, TYPES, activeCode, buildAll, buildZip, selectCode, addCodes, removeCode, fileBase, exportSVG, get built() { return built; }, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W) };
 
 buildTabs();
 buildFields();

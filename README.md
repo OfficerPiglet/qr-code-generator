@@ -23,6 +23,5 @@ All in `qr-generator.html`:
 
 - `SCAN`: module size per style and density, contrast, quiet zone, print size and PNG resolution.
 - `LOGO_MAX_LOAD` and `LOGO_REC_LOAD`: the largest and recommended logo, as a share of what the worst-hit error-correction block can repair. `logoLoad()` computes that load exactly from the codeword layout.
-- `LASER`: material between modules and hole size for laser cutting.
 
 Change a threshold, then rerun the matching suite and the `validate` suite to check the generator's verdicts still match measured results.
