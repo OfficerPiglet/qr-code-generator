@@ -3,6 +3,8 @@
 A single-page QR code generator for print, screens and laser cutting.
 
 - `qr-generator.html`: the generator. Open it in a browser; it needs no build step.
+  - **Code sets:** press **+ Add code** to make several codes that share one style, such as your website, Instagram, Venmo and Cash App. Each code has its own content and can have its own caption. **Same density for every code** keeps module and logo sizes matched across the set. **Download all** saves them as a ZIP.
+  - **Content types:** web links, text, email, phone, SMS, Wi-Fi, contacts, events and locations, plus social and payment profiles (Instagram, TikTok, Facebook, X, YouTube, LinkedIn, WhatsApp, Venmo, Cash App and PayPal) from just a username.
 - `tests/scan-matrix.html`: the scan test harness. It renders codes with the generator, degrades them like phone photos (fewer pixels, blur, noise, dim light, tilt, glare) and reads them with two decoders, jsQR and ZXing.
 
 ## Running the scan tests

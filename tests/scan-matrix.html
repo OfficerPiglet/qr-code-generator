@@ -35,6 +35,7 @@
       a Diamond frame with a center that pokes into its ring (Square, Soft, Squircle, Teardrop) is weaker and once failed outright;
       Plus modules with "Separate modules" eye frames always fail;
       Leaf modules failed at 80% on version 13, so they need 85% there.</li>
+    <li><b>sets</b>: a Website, Instagram, Venmo and Cash App set. Checks each link, that "same density" gives every code one version (and that turning it off doesn't), that per-code captions are drawn, and that the Download all ZIP holds one correctly named file per code, empty codes left out, each one decoding to its link (SVG and PNG).</li>
     <li><b>denseShapes</b>: Leaf and Plus failed at 85–90% on version 17 and at 85% on version 20, scanned at 90–95% and up, and on version 26 were weaker than plain squares even at 100%. Fluid matched plain squares at every density. → <code>SCAN.minScale</code> rows for leaf and plus.</li>
     <li><b>gradients</b>: a gradient always scanned at least as well as a solid fill in its lighter-end color, so the generator judges contrast by the lighter end. With a very light end, only the diagonal direction survived, because it puts the light end in the corner without an eye.</li>
   </ul>
@@ -103,19 +104,32 @@ const LOGO = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>' +
   '<circle cx="50" cy="50" r="27" fill="none" stroke="#fff" stroke-width="11"/></svg>');
 
+// Every test renders a set with a single code holding the content.
+const oneCode = (type, fields) => [{ name: "Test", named: true, type, fields: { [type]: fields }, caption: "" }];
 function setup(payload, s) {
   const S = G.state;
-  Object.assign(S, JSON.parse(JSON.stringify(BASE)), s || {});
-  S.type = "text"; S.fields.text = { text: payload };
+  Object.assign(S, JSON.parse(JSON.stringify(BASE)), { codes: oneCode("text", { text: payload }), active: 0 }, s || {});
   G.render();
   return G.current;
 }
 function setupType(type, fields, s) {
   const S = G.state;
-  Object.assign(S, JSON.parse(JSON.stringify(BASE)), s || {});
-  S.type = type; S.fields[type] = Object.assign({}, fields);
+  Object.assign(S, JSON.parse(JSON.stringify(BASE)), { codes: oneCode(type, Object.assign({}, fields)), active: 0 }, s || {});
   G.render();
   return { Q: G.current, payload: G.buildPayload() };
+}
+// Reads a QR code from an image source (an SVG file's text or a PNG blob) drawn on white at about 6 px per module.
+async function decodeFile(data, expect) {
+  const img = await new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error("file did not load"));
+    im.src = typeof data === "string" ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(data) : URL.createObjectURL(data);
+  });
+  const w = 700, h = Math.round(w * (img.naturalHeight || img.height || 1) / (img.naturalWidth || img.width || 1)), pad = 40;
+  const cv = mk(w + 2 * pad, h + 2 * pad), x = cv.getContext("2d");
+  x.fillStyle = "#ffffff"; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(img, pad, pad, w, h);
+  return decode(cv, expect);
 }
 
 /* ---------- camera simulation ---------- */
@@ -482,6 +496,42 @@ const SUITES = {
       for (const [frame, q, sur] of [["none", 0, "#202020"], ["none", 0, "noise"], ["none", 1, "#202020"], ["none", 2, "noise"], ["border", 0, "#ffffff"], ["border", 1, "#ffffff"], ["caption", 0, "#ffffff"]]) {
         const r = await caseScore(p, Object.assign({ frame, quiet: q, capColor: "#000000" }, st, big), { surround: sur, margin: 6 });
         out.push(Object.assign({ label: `${st.style} ${st.moduleScale}% frame ${frame} quiet ${q} on ${sur}`, group: "margin", base: b.t }, r, verdict()));
+      }
+    }
+  },
+
+  // A set of codes sharing one style: the platform links, same-density matching, per-code captions,
+  // and the "Download all" ZIP read back file by file (SVG and PNG).
+  async sets(out) {
+    const codes = [
+      // long enough to need a denser code than the others, so "same density" has something to match
+      { name: "Website", named: true, type: "url", fields: { url: { url: "myshop.example/menu/today?table=12&lang=en&src=poster" } }, caption: "" },
+      { name: "Instagram", named: false, type: "instagram", fields: { instagram: { user: "@my.shop" } }, caption: "@my.shop" },
+      { name: "Venmo", named: false, type: "venmo", fields: { venmo: { user: "My-Shop" } }, caption: "" },
+      { name: "Cash App", named: false, type: "cashapp", fields: { cashapp: { user: "$MyShop", amount: "12.50" } }, caption: "" },
+      { name: "Empty", named: true, type: "instagram", fields: {}, caption: "" }
+    ];
+    const expect = { Website: "https://myshop.example/menu/today?table=12&lang=en&src=poster", Instagram: "https://instagram.com/my.shop", Venmo: "https://venmo.com/u/My-Shop", "Cash App": "https://cash.app/$MyShop/12.50" };
+    const files = { "qr-website": "Website", "qr-instagram": "Instagram", "qr-venmo": "Venmo", "qr-cash-app": "Cash App" };
+    for (const match of [true, false]) {
+      Object.assign(G.state, JSON.parse(JSON.stringify(BASE)), { codes: JSON.parse(JSON.stringify(codes)), active: 0, matchDensity: match, frame: "caption", caption: "SCAN ME", capColor: "#000000" });
+      G.render();
+      const all = G.built.filter((q) => !q.error);
+      out.push({ group: "versions", label: `same density ${match ? "on" : "off"}: versions ${all.map((q) => q.v).join(", ")}`, same: new Set(all.map((q) => q.v)).size === 1 });
+      for (let i = 0; i < all.length; i++) {
+        const q = all[i], { svg, L } = G.buildSVG(q, false, "t" + i), r = decode(degrade(await svgImage(svg), L, severity(0.2), {}), expect[q.code.name]);
+        out.push({ group: "code", label: `${q.code.name}, density ${match ? "on" : "off"}: ${q.payload}`, linkOk: q.payload === expect[q.code.name], scans: r.j || r.z,
+          caption: (svg.match(/<text[^>]*>([^<]*)<\/text>/) || [])[1] });
+      }
+    }
+    const JSZip = document.getElementById("gen").contentWindow.JSZip;
+    for (const ext of ["svg", "png"]) {
+      const z = await G.buildZip(ext), unz = await JSZip.loadAsync(z.blob), names = Object.keys(unz.files).sort();
+      out.push({ group: "zip", label: `${ext} ZIP: ${names.join(", ")}; left out: ${z.skipped.join(", ") || "none"}`, count: z.count, skipped: z.skipped.join(", ") });
+      for (const name of names) {
+        const key = files[name.replace(/\.(svg|png)$/, "")], data = await unz.file(name).async(ext === "svg" ? "string" : "arraybuffer");
+        const r = await decodeFile(ext === "png" ? new Blob([data], { type: "image/png" }) : data, expect[key]);
+        out.push({ group: "zipfile", label: `${name} -> ${key}`, scans: r.j || r.z, read: r.jText || r.zText });
       }
     }
   },

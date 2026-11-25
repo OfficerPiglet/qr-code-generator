@@ -1,3 +1,5 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>QR Code Workshop</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -101,6 +103,26 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .shape-card span { font-size: 11.5px; line-height: 1.2; text-align: center; }
 .shape-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
 .stack { display: flex; flex-direction: column; gap: 12px; }
+/* code set: one tab per code, and a strip of small previews under the stage */
+.tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.tab-wrap { display: inline-flex; align-items: stretch; flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden; }
+.tab-wrap.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.tab { font: inherit; font-size: 13px; font-weight: 600; border: 0; background: transparent; color: var(--ink); padding: 7px 12px; cursor: pointer; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.tab-x { font: inherit; font-size: 15px; line-height: 1; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--muted); padding: 0 9px; cursor: pointer; }
+.tab-x:hover { color: var(--bad); }
+.tab-add { font: inherit; font-size: 13px; font-weight: 600; flex: none; border: 1px dashed var(--accent); background: transparent; color: var(--accent); border-radius: 8px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
+.tab-add:disabled { opacity: .45; cursor: not-allowed; }
+.type-groups { display: flex; flex-direction: column; gap: 8px; }
+.strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.strip-item { font: inherit; flex: none; width: 86px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 9px; padding: 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.strip-item[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.strip-item svg { width: 72px; height: auto; display: block; }
+.strip-empty { width: 72px; height: 72px; display: grid; place-items: center; font-size: 11px; line-height: 1.3; color: var(--muted); background: var(--bg); border-radius: 6px; text-align: center; padding: 4px; }
+.strip-name { font-size: 11.5px; display: flex; align-items: center; gap: 4px; max-width: 100%; }
+.strip-name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--muted); }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+.status-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 1.2em; }
 .range-row { display: flex; align-items: center; gap: 10px; }
 .range-row output { font-family: var(--font-mono); font-size: 12px; min-width: 64px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .note { font-size: 12.5px; color: var(--muted); margin: 0; }
@@ -168,8 +190,20 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
       <details class="sec" open>
         <summary>Content <span class="hint" id="typeHint">URL</span></summary>
         <div class="sec-body">
-          <div class="chips" id="typeChips" role="group" aria-label="QR code type"></div>
+          <div class="tabs" id="codeTabs" role="tablist" aria-label="Codes in this set"></div>
+          <div class="field" id="codeNameField">
+            <label for="codeName">Name <span style="font-weight:400">(shown on the tab and used for the file name)</span></label>
+            <input type="text" id="codeName" maxlength="40" spellcheck="false">
+          </div>
+          <div class="type-groups">
+            <div class="field"><span class="lbl">Basics</span><div class="chips" id="typeChips" role="group" aria-label="Basic QR code types"></div></div>
+            <div class="field"><span class="lbl">Social and payments</span><div class="chips" id="typeChips2" role="group" aria-label="Social and payment QR code types"></div></div>
+          </div>
           <div id="fields" class="row"></div>
+          <div class="field" id="codeCaptionField">
+            <label for="codeCaption">Caption for this code <span style="font-weight:400">(leave blank to use the shared caption)</span></label>
+            <input type="text" id="codeCaption" maxlength="40">
+          </div>
           <ul class="banner warn warn-list" id="contentWarn" hidden></ul>
           <div class="field">
             <span class="lbl">Encoded data</span>
@@ -216,6 +250,10 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <div class="field" style="max-width:220px">
             <label for="minVersion">Minimum version (density)</label>
             <select id="minVersion"></select>
+          </div>
+          <div class="field" id="matchField">
+            <label class="check"><input type="checkbox" id="matchDensity"> Same density for every code</label>
+            <p class="note" id="matchNote"></p>
           </div>
         </div>
       </details>
@@ -345,6 +383,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
         <div id="qrHolder"></div>
         <span class="ruler" id="ruler"></span>
       </div>
+      <div class="strip" id="codeStrip" role="group" aria-label="All codes in this set" hidden></div>
       <div class="card">
         <dl class="specs" id="specs"></dl>
       </div>
@@ -364,13 +403,18 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <button class="btn primary" id="dlPng" type="button">Download PNG</button>
           <button class="btn" id="copySvg" type="button">Copy SVG code</button>
         </div>
-        <p id="status" role="status"></p>
+        <div class="exports" id="allExports">
+          <div class="seg" id="zipFormat"></div>
+          <button class="btn primary" id="dlAll" type="button">Download all (ZIP)</button>
+        </div>
+        <div class="status-row"><p id="status" role="status"></p><button class="btn" id="undoBtn" type="button" hidden>Undo</button></div>
       </div>
     </aside>
   </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 (function () {
 "use strict";
@@ -415,21 +459,48 @@ const TYPES = {
            { k: "start", label: "Starts", type: "datetime-local" }, { k: "end", label: "Ends", type: "datetime-local" }, { k: "desc", label: "Description", type: "textarea", full: true }] },
   geo:   { label: "Location", fields: [{ k: "lat", label: "Latitude", type: "text", ph: "40.7484" }, { k: "lng", label: "Longitude", type: "text", ph: "-73.9857" }, { k: "q", label: "Label (optional)", type: "text" }] }
 };
+// Social and payment platforms: each takes a username, or a pasted profile link, and becomes a profile or payment link.
+// re = what the platform allows in a username; rule describes it for the warning.
+const PLATFORMS = {
+  instagram: { label: "Instagram", field: "Username", noun: "usernames", ph: "myshop", domain: "instagram.com", re: /^[A-Za-z0-9._]{1,30}$/, rule: "letters, numbers, periods and underscores, up to 30 characters", link: (u) => `https://instagram.com/${u}` },
+  tiktok: { label: "TikTok", field: "Username", noun: "usernames", ph: "myshop", domain: "tiktok.com", re: /^[A-Za-z0-9._]{2,24}$/, rule: "letters, numbers, periods and underscores, 2 to 24 characters", link: (u) => `https://www.tiktok.com/@${u}` },
+  facebook: { label: "Facebook", field: "Page or username", noun: "usernames", ph: "myshop", domain: "facebook.com", re: /^[A-Za-z0-9.]{5,50}$/, rule: "letters, numbers and periods, at least 5 characters", link: (u) => `https://facebook.com/${u}` },
+  x: { label: "X", field: "Username", noun: "usernames", ph: "myshop", domain: "x.com", alt: "twitter.com", re: /^[A-Za-z0-9_]{1,15}$/, rule: "letters, numbers and underscores, up to 15 characters", link: (u) => `https://x.com/${u}` },
+  youtube: { label: "YouTube", field: "Handle", noun: "handles", ph: "myshop", domain: "youtube.com", alt: "youtu.be", re: /^[A-Za-z0-9._-]{3,30}$/, rule: "letters, numbers, periods, dashes and underscores, 3 to 30 characters", link: (u) => `https://youtube.com/@${u}` },
+  linkedin: { label: "LinkedIn", field: "Profile name", noun: "profile names", ph: "sam-example", domain: "linkedin.com", re: /^[A-Za-z0-9-]{3,100}$/, rule: "letters, numbers and dashes, at least 3 characters", link: (u) => `https://www.linkedin.com/in/${u}` },
+  venmo: { label: "Venmo", field: "Username", noun: "usernames", ph: "myshop", domain: "venmo.com", re: /^[A-Za-z0-9_-]{5,30}$/, rule: "letters, numbers, dashes and underscores, 5 to 30 characters", link: (u) => `https://venmo.com/u/${u}` },
+  cashapp: { label: "Cash App", field: "$Cashtag", noun: "$Cashtags", ph: "$myshop", domain: "cash.app", amount: true, re: /^(?=.*[A-Za-z])[A-Za-z0-9]{1,20}$/, rule: "letters and numbers, up to 20 characters, with at least one letter", link: (u, a) => `https://cash.app/$${u}${a ? "/" + a : ""}` },
+  paypal: { label: "PayPal", field: "PayPal.Me name", noun: "PayPal.Me names", ph: "myshop", domain: "paypal.me", amount: true, re: /^[A-Za-z0-9]{1,20}$/, rule: "letters and numbers, up to 20 characters", link: (u, a) => `https://paypal.me/${u}${a ? "/" + a : ""}` }
+};
+// They appear as a second group of type chips, in this order.
+for (const key of ["instagram", "tiktok", "facebook", "x", "youtube", "linkedin", "whatsapp", "venmo", "cashapp", "paypal"]) {
+  if (key === "whatsapp") {
+    TYPES.whatsapp = { label: "WhatsApp", group: 2, fields: [{ k: "phone", label: "Phone number with country code", type: "tel", ph: "+1 555 010 0199" }, { k: "msg", label: "Message (optional)", type: "textarea", full: true }] };
+  } else {
+    const p = PLATFORMS[key];
+    TYPES[key] = { label: p.label, group: 2, fields: [{ k: "user", label: p.field, type: "text", ph: p.ph }].concat(p.amount ? [{ k: "amount", label: "Amount (optional)", type: "text", ph: "10.00" }] : []) };
+  }
+}
 
 /* ---------- state ---------- */
+// Sample content for the first code; codes added later start blank.
+const SAMPLE_FIELDS = {
+  url: { url: "https://example.com/menu" },
+  text: { text: "Hello from the workshop" },
+  email: { to: "", subject: "", body: "" },
+  phone: { phone: "" },
+  sms: { phone: "", msg: "" },
+  wifi: { ssid: "Workshop-Guest", pw: "example-pass", sec: "WPA", hidden: false },
+  vcard: { first: "Sam", last: "Example", org: "", title: "", phone: "", email: "", url: "", street: "", city: "", region: "", zip: "", country: "", note: "" },
+  event: { title: "", loc: "", start: "", end: "", desc: "" },
+  geo: { lat: "", lng: "", q: "" }
+};
+const MAX_CODES = 20;
 const DEFAULTS = {
-  type: "url",
-  fields: {
-    url: { url: "https://example.com/menu" },
-    text: { text: "Hello from the workshop" },
-    email: { to: "", subject: "", body: "" },
-    phone: { phone: "" },
-    sms: { phone: "", msg: "" },
-    wifi: { ssid: "Workshop-Guest", pw: "example-pass", sec: "WPA", hidden: false },
-    vcard: { first: "Sam", last: "Example", org: "", title: "", phone: "", email: "", url: "", street: "", city: "", region: "", zip: "", country: "", note: "" },
-    event: { title: "", loc: "", start: "", end: "", desc: "" },
-    geo: { lat: "", lng: "", q: "" }
-  },
+  // Each code has its own content and optional caption; every other setting is shared by the whole set.
+  // named = the name was typed by hand, so it no longer follows the type.
+  codes: [{ name: "Link", named: false, type: "url", fields: SAMPLE_FIELDS, caption: "" }], active: 0,
+  matchDensity: true, zipFormat: "svg",
   style: "circles", moduleScale: 85, moduleRound: 30, eyeMode: "solid", eyeOuter: "rounded", eyeInner: "rounded",
   ecl: "H", minVersion: 0,
   logo: SAMPLE_LOGO, logoFrac: null, logoPad: 0.6, logoShape: "square",
@@ -445,9 +516,22 @@ const NO_SAVE = /[?&]test\b/.test(location.search);
 try {
   const saved = NO_SAVE ? null : JSON.parse(localStorage.getItem("qr-workshop-v1") || "null");
   if (saved && typeof saved === "object") {
-    const f = Object.assign({}, S.fields);
-    for (const t in saved.fields || {}) f[t] = Object.assign({}, f[t] || {}, saved.fields[t]);
-    S = Object.assign(S, saved, { fields: f });
+    // settings saved before code sets held one code in type and fields
+    if (!Array.isArray(saved.codes) && saved.type) {
+      const f = JSON.parse(JSON.stringify(SAMPLE_FIELDS));
+      for (const t in saved.fields || {}) f[t] = Object.assign({}, f[t] || {}, saved.fields[t]);
+      const type = TYPES[saved.type] ? saved.type : "url";
+      saved.codes = [{ name: TYPES[type].label, named: false, type, fields: f, caption: "" }];
+      saved.active = 0;
+    }
+    delete saved.type; delete saved.fields;
+    S = Object.assign(S, saved);
+    S.codes = (Array.isArray(S.codes) ? S.codes : []).filter((c) => c && TYPES[c.type]).slice(0, MAX_CODES).map((c) => ({
+      name: String(c.name || TYPES[c.type].label), named: !!c.named, type: c.type,
+      fields: c.fields && typeof c.fields === "object" ? c.fields : {}, caption: String(c.caption || "")
+    }));
+    if (!S.codes.length) S.codes = JSON.parse(JSON.stringify(DEFAULTS.codes));
+    S.active = Math.max(0, Math.min(S.codes.length - 1, Math.floor(+S.active) || 0));
     // settings saved by the older Standard/Offset styles
     if (S.style === "standard") { S.style = "squares"; S.moduleScale = 100; }
     else if (S.style === "offset") S.style = "squares";
@@ -471,9 +555,25 @@ function persist() {
 const wifiEsc = (s) => String(s || "").replace(/([\\;,:"])/g, "\\$1");
 const vEsc = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
 const icsDate = (v) => v ? v.replace(/[-:]/g, "").slice(0, 13) + "00" : "";
-function buildPayload() {
-  const f = S.fields[S.type] || {};
-  switch (S.type) {
+// the code selected in the tabs
+const activeCode = () => S.codes[S.active] || S.codes[0];
+const looksLikeLink = (v) => /^https?:\/\//i.test(v) || v.includes("/");
+// A platform username becomes its profile or payment link; a pasted link is used as it is, upgraded to https.
+function platformLink(type, f) {
+  const raw = String(f.user || "").trim();
+  if (!raw) return "";
+  if (looksLikeLink(raw)) return /^https?:\/\//i.test(raw) ? raw.replace(/^http:\/\//i, "https://") : "https://" + raw;
+  const p = PLATFORMS[type], amt = p.amount ? String(f.amount || "").trim().replace(/^\$/, "") : "";
+  return p.link(encodeURIComponent(raw.replace(/^[@$]+/, "")), /^\d+(\.\d{1,2})?$/.test(amt) ? amt : "");
+}
+function buildPayload(code = activeCode()) {
+  const f = code.fields[code.type] || {};
+  if (PLATFORMS[code.type]) return platformLink(code.type, f);
+  switch (code.type) {
+    case "whatsapp": {
+      const p = String(f.phone || "").replace(/\D/g, "");
+      return p ? `https://wa.me/${p}` + (f.msg ? "?text=" + encodeURIComponent(f.msg) : "") : "";
+    }
     case "url": {
       let u = (f.url || "").trim();
       if (u && !/^[a-z][a-z0-9+.-]*:/i.test(u)) u = "https://" + u;
@@ -532,10 +632,29 @@ function buildPayload() {
 
 /* ---------- content checks ---------- */
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-function contentWarnings(payload) {
-  const f = S.fields[S.type] || {}, w = [];
+function contentWarnings(code, payload) {
+  const f = code.fields[code.type] || {}, w = [];
   const digits = (s) => (String(s || "").match(/\d/g) || []).length;
-  switch (S.type) {
+  const p = PLATFORMS[code.type];
+  if (p) {
+    const raw = String(f.user || "").trim();
+    if (raw && looksLikeLink(raw)) {
+      const lower = raw.toLowerCase();
+      if (!lower.includes(p.domain) && !(p.alt && lower.includes(p.alt))) w.push(`That link isn't a ${p.label} address. Paste your ${p.label} link, or just the ${p.field.toLowerCase()}.`);
+    } else if (raw) {
+      const u = raw.replace(/^[@$]+/, "");
+      if (!p.re.test(u)) w.push(`${p.label} ${p.noun} use ${p.rule}. Check "${u}" for typos.`);
+    }
+    if (p.amount && String(f.amount || "").trim() && !/^\$?\d+(\.\d{1,2})?$/.test(String(f.amount).trim())) w.push("The amount should be a number, like 10 or 12.50.");
+    return w;
+  }
+  switch (code.type) {
+    case "whatsapp": {
+      const raw = String(f.phone || "").trim();
+      if (raw && digits(raw) < 8) w.push("The phone number looks too short. Include the country code and the full number.");
+      else if (raw && !/^(\+|00)/.test(raw)) w.push("Start the number with its country code, like +1 for the US. WhatsApp links need it.");
+      break;
+    }
     case "url": {
       const u = (f.url || "").trim();
       if (!u) break;
@@ -553,7 +672,7 @@ function contentWarnings(payload) {
     case "phone":
     case "sms":
       if ((f.phone || "").trim() && digits(f.phone) < 5) w.push("The phone number looks too short.");
-      if (S.type === "sms" && (f.msg || "").length > 160) w.push(`The message is ${f.msg.length} characters. Texts over 160 characters may be split into several messages.`);
+      if (code.type === "sms" && (f.msg || "").length > 160) w.push(`The message is ${f.msg.length} characters. Texts over 160 characters may be split into several messages.`);
       break;
     case "wifi": {
       const ssidBytes = new TextEncoder().encode(f.ssid || "").length, pw = f.pw || "";
@@ -847,20 +966,22 @@ function eyeMode() { return S.eyeMode; }
 // full-size squares are drawn as merged runs so no hairline seams appear between them
 function mergedSquares() { return S.style === "squares" && S.moduleScale >= 100; }
 
+// A code's caption: its own text, or the shared caption when it has none.
+const captionText = (code = activeCode()) => ((code && code.caption || "").trim() || S.caption.trim());
 // Available width over estimated caption width: below 1 the caption gets squeezed to fit.
-function captionFit(W) {
-  const txt = S.caption.trim(), fs = +S.capSize;
+function captionFit(W, code = activeCode()) {
+  const txt = captionText(code), fs = +S.capSize;
   return txt ? (W * 0.9) / (txt.length * fs * 0.76) : 1;
 }
 // The frame actually drawn: an empty caption leaves no label band.
-function frameMode() {
-  const cap = S.caption.trim();
+function frameMode(code = activeCode()) {
+  const cap = captionText(code);
   if (S.frame === "banner" && !cap) return "border";
   if (S.frame === "caption" && !cap) return "none";
   return S.frame;
 }
-function layout(n) {
-  const q = +S.quiet, codeW = n + 2 * q, t = +S.frameT, B = +S.capSize * 1.9, fm = frameMode();
+function layout(n, code = activeCode()) {
+  const q = +S.quiet, codeW = n + 2 * q, t = +S.frameT, B = +S.capSize * 1.9, fm = frameMode(code);
   let W = codeW, H = codeW, ox = q, oy = q, capY = null, codeBox = [0, 0];
   if (fm === "border") { W = H = codeW + 2 * t; ox = oy = t + q; codeBox = [t, t]; }
   else if (fm === "banner") {
@@ -879,18 +1000,19 @@ function layout(n) {
 
 // Gradient in module units across the code (0..n): start color at the top, left, top-left corner or center.
 const GRAD_DIRS = [["tb", "Top to bottom"], ["lr", "Left to right"], ["diag", "Diagonal"], ["radial", "Radial"]];
-function gradientDef(n) {
+function gradientDef(n, id) {
   const stops = `<stop offset="0" stop-color="${S.fg}"/><stop offset="1" stop-color="${S.fg2}"/>`;
-  if (S.gradDir === "radial") return `<radialGradient id="qrfill" gradientUnits="userSpaceOnUse" cx="${fx(n / 2)}" cy="${fx(n / 2)}" r="${fx(n * Math.SQRT1_2)}">${stops}</radialGradient>`;
+  if (S.gradDir === "radial") return `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${fx(n / 2)}" cy="${fx(n / 2)}" r="${fx(n * Math.SQRT1_2)}">${stops}</radialGradient>`;
   const [x2, y2] = { lr: [n, 0], diag: [n, n] }[S.gradDir] || [0, n];
-  return `<linearGradient id="qrfill" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${x2}" y2="${y2}">${stops}</linearGradient>`;
+  return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${x2}" y2="${y2}">${stops}</linearGradient>`;
 }
 function gradientCss(dir) {
   if (dir === "radial") return `radial-gradient(circle, ${S.fg}, ${S.fg2})`;
   return `linear-gradient(${{ lr: "to right", diag: "to bottom right" }[dir] || "to bottom"}, ${S.fg}, ${S.fg2})`;
 }
-function buildSVG(Q, forExport) {
-  const { m, n } = Q, L = layout(n), s = moduleScale(), o = (1 - s) / 2;
+// gid: id for the gradient, unique per SVG when several codes share the page
+function buildSVG(Q, forExport, gid = "qrfill") {
+  const code = Q.code || activeCode(), { m, n } = Q, L = layout(n, code), s = moduleScale(), o = (1 - s) / 2;
   const k = Q.logoK, shape = S.logoShape;
   const inFinder = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
   const parts = [];
@@ -909,7 +1031,7 @@ function buildSVG(Q, forExport) {
     centers += centerDef.path(b);
   });
   // module fill: a solid color, or one gradient spread across the whole code
-  const grad = S.fillMode === "gradient", fill = grad ? "url(#qrfill)" : S.fg, eyeFill = S.eyeSame ? fill : S.eye;
+  const grad = S.fillMode === "gradient", fill = grad ? `url(#${gid})` : S.fg, eyeFill = S.eyeSame ? fill : S.eye;
   const W = fx(L.W), H = fx(L.H);
   let wAttr = W, hAttr = H;
   if (forExport) {
@@ -921,7 +1043,7 @@ function buildSVG(Q, forExport) {
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${wAttr}" height="${hAttr}">`);
   // background + frame
   const bgFill = S.transparent ? null : S.bg;
-  const fm = frameMode();
+  const fm = frameMode(code);
   if (fm === "border" || fm === "banner") {
     const [bx, by] = L.codeBox, R = +S.frameR, innerR = Math.max(0, R - L.t);
     parts.push(`<path fill="${S.frameColor}" fill-rule="evenodd" d="${rr(0, 0, L.W, L.H, R)}${rr(bx, by, L.codeW, L.codeW, innerR)}"/>`);
@@ -930,12 +1052,12 @@ function buildSVG(Q, forExport) {
     parts.push(`<rect width="${W}" height="${H}" fill="${bgFill}"/>`);
   }
   if (fm === "banner" || fm === "caption") {
-    const txt = S.caption.trim(), fs = +S.capSize, avail = L.W * 0.9;
-    const fit = captionFit(L.W) < 1 ? ` textLength="${fx(avail)}" lengthAdjust="spacingAndGlyphs"` : "";
+    const txt = captionText(code), fs = +S.capSize, avail = L.W * 0.9;
+    const fit = captionFit(L.W, code) < 1 ? ` textLength="${fx(avail)}" lengthAdjust="spacingAndGlyphs"` : "";
     parts.push(`<text x="${fx(L.W / 2)}" y="${fx(L.capY)}" fill="${S.capColor}" font-family="${escXml(FONTS[S.capFont] || FONTS.sans)}" font-weight="700" font-size="${fx(fs)}" letter-spacing="${fx(fs * 0.1)}" text-anchor="middle" dominant-baseline="central"${fit}>${escXml(txt)}</text>`);
   }
   parts.push(`<g transform="translate(${fx(L.ox)} ${fx(L.oy)})">`);
-  if (grad) parts.push(`<defs>${gradientDef(n)}</defs>`);
+  if (grad) parts.push(`<defs>${gradientDef(n, gid)}</defs>`);
   if (d) parts.push(`<path fill="${fill}" d="${d}"${mergedSquares() ? ' shape-rendering="crispEdges"' : ""}/>`);
   if (frames) parts.push(`<path fill="${eyeFill}" fill-rule="evenodd" d="${frames}"/>`);
   if (centers) parts.push(`<path fill="${eyeFill}" d="${centers}"/>`);
@@ -964,22 +1086,110 @@ function segment(id, options, getVal, setVal) {
 const segs = [];
 function syncSegments() { for (const [el, get] of segs) for (const b of el.children) b.setAttribute("aria-pressed", String(b.dataset.v === String(get()))); }
 
-// type chips
+/* ---------- code set: tabs, names and type chips ---------- */
+// A name no other code uses: "Instagram", then "Instagram 2", and so on.
+function uniqueName(base, self) {
+  const taken = new Set(S.codes.filter((c) => c !== self).map((c) => c.name));
+  if (!taken.has(base)) return base;
+  let i = 2;
+  while (taken.has(`${base} ${i}`)) i++;
+  return `${base} ${i}`;
+}
+function selectCode(i) {
+  // the tabs and the strip are rebuilt, so keep keyboard focus on the selected one
+  const inTabs = $("codeTabs").contains(document.activeElement), inStrip = $("codeStrip").contains(document.activeElement);
+  S.active = i; buildTabs(); buildFields(); render();
+  if (inTabs) { const t = $("codeTabs").querySelector('.tab[aria-selected="true"]'); if (t) t.focus(); }
+  if (inStrip) { const s = $("codeStrip").querySelector('.strip-item[aria-pressed="true"]'); if (s) s.focus(); }
+}
+function addCode() {
+  if (S.codes.length >= MAX_CODES) return;
+  S.codes.push({ name: uniqueName("Link"), named: false, type: "url", fields: {}, caption: "" });
+  selectCode(S.codes.length - 1);
+}
+// Removing is undoable for a while, since the page can't ask for confirmation.
+let removed = null, undoTimer = null;
+function removeCode(i) {
+  if (S.codes.length < 2) return;
+  removed = { code: S.codes[i], index: i };
+  S.codes.splice(i, 1);
+  if (S.active > i || S.active >= S.codes.length) S.active = Math.max(0, S.active - 1);
+  selectCode(S.active);
+  setStatus(`Removed ${removed.code.name}.`);
+  $("undoBtn").hidden = false;
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => { $("undoBtn").hidden = true; removed = null; }, 15000);
+}
+$("undoBtn").addEventListener("click", () => {
+  if (!removed || S.codes.length >= MAX_CODES) return;
+  S.codes.splice(removed.index, 0, removed.code);
+  const i = removed.index;
+  removed = null; $("undoBtn").hidden = true; setStatus("");
+  selectCode(i);
+});
+function buildTabs() {
+  const box = $("codeTabs"); box.innerHTML = "";
+  S.codes.forEach((c, i) => {
+    const wrap = document.createElement("div"); wrap.className = "tab-wrap" + (i === S.active ? " on" : "");
+    const tab = document.createElement("button");
+    tab.type = "button"; tab.className = "tab"; tab.setAttribute("role", "tab"); tab.setAttribute("aria-selected", String(i === S.active));
+    tab.tabIndex = i === S.active ? 0 : -1; tab.textContent = c.name; tab.title = c.name;
+    tab.addEventListener("click", () => selectCode(i));
+    wrap.appendChild(tab);
+    if (S.codes.length > 1) {
+      const x = document.createElement("button");
+      x.type = "button"; x.className = "tab-x"; x.textContent = "×"; x.setAttribute("aria-label", `Remove ${c.name}`);
+      x.addEventListener("click", () => removeCode(i));
+      wrap.appendChild(x);
+    }
+    box.appendChild(wrap);
+  });
+  const add = document.createElement("button");
+  add.type = "button"; add.className = "tab-add"; add.textContent = "+ Add code";
+  add.disabled = S.codes.length >= MAX_CODES;
+  if (add.disabled) add.title = `A set can have up to ${MAX_CODES} codes.`;
+  add.addEventListener("click", addCode);
+  box.appendChild(add);
+}
+// arrow keys move between tabs
+$("codeTabs").addEventListener("keydown", (e) => {
+  if ((e.key !== "ArrowRight" && e.key !== "ArrowLeft") || !e.target.classList.contains("tab")) return;
+  e.preventDefault();
+  const i = Math.max(0, Math.min(S.codes.length - 1, S.active + (e.key === "ArrowRight" ? 1 : -1)));
+  if (i !== S.active) { selectCode(i); $("codeTabs").querySelectorAll(".tab")[i].focus(); }
+});
+// type chips, in two groups; picking a type also names the code after it until it's renamed by hand
 for (const t in TYPES) {
   const b = document.createElement("button");
   b.type = "button"; b.className = "chip"; b.dataset.v = t; b.textContent = TYPES[t].label;
-  b.addEventListener("click", () => { S.type = t; buildFields(); render(); });
-  $("typeChips").appendChild(b);
+  b.addEventListener("click", () => {
+    const c = activeCode();
+    c.type = t;
+    if (!c.named) c.name = uniqueName(TYPES[t].label, c);
+    buildTabs(); buildFields(); render();
+  });
+  $(TYPES[t].group === 2 ? "typeChips2" : "typeChips").appendChild(b);
 }
+// An empty name field follows the type; typing a name keeps it.
+$("codeName").addEventListener("input", (e) => {
+  const c = activeCode(), v = e.target.value.trim();
+  c.named = !!v;
+  c.name = v || uniqueName(TYPES[c.type].label, c);
+  e.target.placeholder = c.named ? "" : c.name;
+  buildTabs(); render();
+});
+$("codeCaption").addEventListener("input", (e) => { activeCode().caption = e.target.value; render(); });
 function buildFields() {
-  for (const b of $("typeChips").children) b.setAttribute("aria-pressed", String(b.dataset.v === S.type));
-  $("typeHint").textContent = TYPES[S.type].label;
+  const c = activeCode();
+  for (const b of [...$("typeChips").children, ...$("typeChips2").children]) b.setAttribute("aria-pressed", String(b.dataset.v === c.type));
+  $("codeName").value = c.named ? c.name : ""; $("codeName").placeholder = c.named ? "" : c.name;
+  $("codeCaption").value = c.caption || "";
   const box = $("fields"); box.innerHTML = "";
-  const vals = S.fields[S.type] || (S.fields[S.type] = {});
-  for (const f of TYPES[S.type].fields) {
+  const vals = c.fields[c.type] || (c.fields[c.type] = {});
+  for (const f of TYPES[c.type].fields) {
     const wrap = document.createElement("div"); wrap.className = "field";
     if (f.full) wrap.style.gridColumn = "1 / -1";
-    const id = "f_" + S.type + "_" + f.k;
+    const id = "f_" + c.type + "_" + f.k;
     let input;
     if (f.type === "check") {
       const lab = document.createElement("label"); lab.className = "check";
@@ -1108,6 +1318,8 @@ $("transparent").checked = S.transparent;
 $("transparent").addEventListener("change", (e) => { S.transparent = e.target.checked; render(); });
 $("eyeSame").checked = S.eyeSame;
 $("eyeSame").addEventListener("change", (e) => { S.eyeSame = e.target.checked; render(); });
+$("matchDensity").addEventListener("change", (e) => { S.matchDensity = e.target.checked; render(); });
+segment("zipFormat", [["svg", "SVG files"], ["png", "PNG files"]], () => S.zipFormat, (v) => S.zipFormat = v);
 
 // logo
 function loadLogoFile(file) {
@@ -1179,15 +1391,67 @@ function lum(hex) {
 const contrast = (a, b) => { const la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
 
 /* ---------- render ---------- */
-let current = null;
+// Builds one code: its matrix, with the logo sized for it. minV forces at least that version.
+function buildCode(code, minV) {
+  const payload = buildPayload(code);
+  if (!payload) return { code, payload, error: "empty" };
+  let Q;
+  try { Q = makeQR(payload, S.ecl, Math.max(S.minVersion, minV || 0)); }
+  catch (e) { return { code, payload, error: "overflow" }; }
+  const lim = logoLimits(Q.n, Q.v, S.ecl, S.logoShape);
+  Q.kmax = lim.max; Q.krec = lim.rec;
+  if (S.logo && lim.max >= 3) {
+    // logoFrac null = follow the recommended size as the content and level change
+    const k = S.logoFrac == null ? Math.max(3, lim.rec) : Math.round((S.logoFrac * Q.n - 1) / 2) * 2 + 1;
+    Q.logoK = Math.max(3, Math.min(lim.max, k));
+  } else Q.logoK = 0;
+  Q.code = code; Q.payload = payload;
+  return Q;
+}
+// Builds every code in the set. With "same density" on, every code uses the version the fullest one needs,
+// so modules and logos come out the same size across the set.
+function buildAll() {
+  const first = S.codes.map((c) => buildCode(c));
+  let setV = 0, setBy = null;
+  if (S.codes.length > 1 && S.matchDensity) for (const q of first) if (!q.error && q.v > setV) { setV = q.v; setBy = q.code; }
+  const all = first.map((q) => (!q.error && q.v < setV ? buildCode(q.code, setV) : q));
+  all.setV = setV; all.setBy = setBy;
+  return all;
+}
+// worst scanning result for one built code: ok, warn, bad, or none when it's empty
+function scanLevel(q) {
+  if (q.error) return q.error === "overflow" ? "bad" : "none";
+  const L = layout(q.n, q.code), items = scanChecks(q, L, physical() / L.W);
+  return items.some((x) => x.level === "bad") ? "bad" : items.some((x) => x.level === "warn") ? "warn" : "ok";
+}
+// small previews of every code under the stage; clicking one selects it
+function renderStrip() {
+  const strip = $("codeStrip"), many = S.codes.length > 1;
+  strip.hidden = !many; strip.innerHTML = "";
+  if (!many) return;
+  const words = { ok: "should scan reliably", warn: "test before printing", bad: "likely to fail", none: "empty" };
+  built.forEach((q, i) => {
+    const b = document.createElement("button"), level = scanLevel(q);
+    b.type = "button"; b.className = "strip-item"; b.setAttribute("aria-pressed", String(i === S.active));
+    b.innerHTML = (q.error ? `<span class="strip-empty">${q.error === "overflow" ? "Too much data" : "Empty"}</span>` : buildSVG(q, false, "qrfill-" + i).svg) +
+      `<span class="strip-name">${level === "none" ? "" : `<i class="dot ${level}" aria-hidden="true"></i>`}<span></span></span>`;
+    b.querySelector(".strip-name > span").textContent = q.code.name;
+    b.title = q.code.name;
+    b.setAttribute("aria-label", `${q.code.name}: ${words[level]}`);
+    b.addEventListener("click", () => selectCode(i));
+    strip.appendChild(b);
+  });
+}
+let current = null, built = [];
 function render() {
   syncSegments();
   rangeSyncs.forEach((f) => f());
   syncColorInputs();
   persist();
 
-  const payload = buildPayload();
+  const code = activeCode(), many = S.codes.length > 1, payload = buildPayload(code);
   $("payload").textContent = payload || "Fill in the fields above to generate a code.";
+  $("typeHint").textContent = many ? `${code.name} · ${S.codes.length} codes` : TYPES[code.type].label;
   $("styleHint").textContent = styleDef().label;
   $("scaleField").hidden = !!styleDef().fluid;
   // gradient controls
@@ -1213,21 +1477,34 @@ function render() {
   $("dpiField").hidden = S.unit === "px";
   $("eye").disabled = $("eyeText").disabled = S.eyeSame;
   $("eyeSame").checked = S.eyeSame; $("transparent").checked = S.transparent;
+  // code set controls: shown once there are two or more codes
+  $("codeNameField").hidden = !many;
+  $("codeCaptionField").hidden = !(many && capOn);
+  $("codeCaption").placeholder = S.caption.trim() || "Shared caption";
+  document.querySelector('label[for="caption"]').textContent = many ? "Shared caption" : "Caption";
+  $("matchField").hidden = !many; $("matchDensity").checked = S.matchDensity;
+  $("allExports").hidden = !many;
 
   // color and content warnings shown beside their controls
   fillWarnList($("contrastWarn"), colorChecks());
-  fillWarnList($("contentWarn"), payload ? contentWarnings(payload).map((text) => ({ level: "warn", text })) : []);
+  fillWarnList($("contentWarn"), payload ? contentWarnings(code, payload).map((text) => ({ level: "warn", text })) : []);
 
-  const holder = $("qrHolder");
+  if (S.logo && logoInfo.src !== S.logo) { logoInfo = { src: S.logo, eyeLike: false }; analyzeLogo(S.logo); }
+  built = buildAll();
+  $("matchNote").textContent = !many ? "" : S.matchDensity
+    ? (built.setBy ? `All codes use version ${built.setV}, set by ${built.setBy.name}, so they share one module size.` : "")
+    : "Each code uses the smallest version its content needs, so module sizes can differ between codes.";
+  renderStrip();
+
+  const holder = $("qrHolder"), Q = built[S.active];
   holder.classList.toggle("transparent", S.transparent);
   current = null;
-  if (!payload) {
-    holder.innerHTML = `<p class="empty">Fill in the ${TYPES[S.type].label.toLowerCase()} fields to see your code.</p>`;
+  if (Q.error === "empty") {
+    const label = TYPES[code.type].group === 2 ? TYPES[code.type].label : TYPES[code.type].label.toLowerCase();
+    holder.innerHTML = `<p class="empty">Fill in the ${escXml(label)} fields to see your code.</p>`;
     updateMeta(null); return;
   }
-  let Q;
-  try { Q = makeQR(payload, S.ecl, S.minVersion); }
-  catch (e) {
+  if (Q.error === "overflow") {
     const bytes = new TextEncoder().encode(payload).length, cap = MAX_BYTES[S.ecl];
     // lower levels hold more; suggest the most robust one that fits
     const order = ["H", "Q", "M", "L"], fits = order.slice(order.indexOf(S.ecl) + 1).filter((l) => MAX_BYTES[l] >= bytes);
@@ -1235,19 +1512,10 @@ function render() {
     p.textContent = (fits.length
       ? `Too much data: this is ${bytes} bytes, and level ${S.ecl} holds at most ${cap}. Switch to level ${fits[0]} (up to ${MAX_BYTES[fits[0]]} bytes), or shorten it by at least ${bytes - cap} bytes.`
       : `Too much data: this is ${bytes} bytes, and a QR code holds at most ${MAX_BYTES.L} even at level L. Shorten it by at least ${bytes - MAX_BYTES.L} bytes.`) +
-      (S.type === "url" ? " A link shortener helps." : "");
+      (code.type === "url" ? " A link shortener helps." : "");
     holder.innerHTML = ""; holder.appendChild(p);
     updateMeta(null); return;
   }
-  // logo sizing
-  if (S.logo && logoInfo.src !== S.logo) { logoInfo = { src: S.logo, eyeLike: false }; analyzeLogo(S.logo); }
-  const lim = logoLimits(Q.n, Q.v, S.ecl, S.logoShape);
-  Q.kmax = lim.max; Q.krec = lim.rec;
-  if (S.logo && lim.max >= 3) {
-    // logoFrac null = follow the recommended size as the content and level change
-    const k = S.logoFrac == null ? Math.max(3, lim.rec) : Math.round((S.logoFrac * Q.n - 1) / 2) * 2 + 1;
-    Q.logoK = Math.max(3, Math.min(lim.max, k));
-  } else Q.logoK = 0;
   current = Q;
 
   const { svg } = buildSVG(Q, false);
@@ -1446,7 +1714,7 @@ function scanChecks(Q, L, modMm) {
   }
 
   // margin and frame
-  const q = +S.quiet, bordered = frameMode() === "border" || frameMode() === "banner";
+  const q = +S.quiet, fmQ = frameMode(Q.code || activeCode()), bordered = fmQ === "border" || fmQ === "banner";
   if (q === 0 && bordered) bad("The border touches the code, so scanners can't find its edges. Set the quiet zone to at least 1 module, ideally 2.");
   else if (q === 0) warn("With no margin, the code fails on dark or busy surfaces. Give it at least 2 modules of quiet zone unless it always sits on a plain, light area.");
   else if (q < SCAN.quietWarn && !bordered) warn(`A ${q}-module margin works on plain surfaces, but ${SCAN.quietWarn}–4 modules is safer if anything else is printed close to the code.`);
@@ -1471,7 +1739,7 @@ function scanChecks(Q, L, modMm) {
   if (pngPixels() > 10000) info("PNG downloads are capped at 10,000 px wide. Use the SVG for anything larger.");
 
   // density
-  if (Q.v >= SCAN.denseWarnV) warn(`This is a dense code (version ${Q.v}). Phones need a closer, steadier shot. Shorter content makes it easier to scan` + (S.type === "url" ? "; a link shortener helps." : "."));
+  if (Q.v >= SCAN.denseWarnV) warn(`This is a dense code (version ${Q.v}). Phones need a closer, steadier shot. Shorter content makes it easier to scan` + ((Q.code || activeCode()).type === "url" ? "; a link shortener helps." : "."));
 
   return out;
 }
@@ -1491,8 +1759,9 @@ function laserChecks(Q, modMm) {
     if (hole < LASER.holeWarn) warn(`The holes are only ${hole.toFixed(2)} mm across, so they may not cut cleanly. Make the code bigger.`);
   }
   if (eyeMode() === "solid") bad("Solid eye frames drop the material inside them. Switch the eye frame to Separate modules.");
-  if (frameMode() === "border" || frameMode() === "banner") bad("The border encloses the code, so the whole middle would fall out. Use Caption only or no frame.");
-  if (frameMode() === "caption" && /[ABDOPQRabdegopq04689@&%]/.test(S.caption))
+  const code = Q.code || activeCode(), fm = frameMode(code);
+  if (fm === "border" || fm === "banner") bad("The border encloses the code, so the whole middle would fall out. Use Caption only or no frame.");
+  if (fm === "caption" && /[ABDOPQRabdegopq04689@&%]/.test(captionText(code)))
     warn("Letters such as O, A and B have enclosed centers that fall out when cut. Use a stencil font, or engrave the caption instead of cutting it.");
   if (S.logo && Q.logoK) warn("The logo is a picture. Trace it as vector shapes in your laser software before cutting.");
   if (S.unit === "px") out.push({ level: "info", text: "Set the size in mm or inches to check the material left between modules." });
@@ -1506,11 +1775,14 @@ if (window.claude && typeof window.claude.use === "function") {
   window.claude.use("downloads").then((ns) => { downloads = ns; }).catch(() => {});
 }
 function setStatus(t) { $("status").textContent = t; }
-function fileBase() {
-  const t = S.type, f = S.fields[t] || {};
-  let name = ({ url: f.url, wifi: f.ssid, vcard: [f.first, f.last].join("-"), event: f.title, text: "text" })[t] || t;
-  name = String(name || t).replace(/^https?:\/\//, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 40).toLowerCase();
-  return "qr-" + (name || t) + "-" + S.style;
+const slug = (s) => String(s || "").replace(/^https?:\/\//, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 40).toLowerCase();
+function fileBase(code = activeCode()) {
+  // in a set, or once named by hand, files are named after their code
+  if (S.codes.length > 1 || code.named) return "qr-" + (slug(code.name) || "code");
+  const t = code.type, f = code.fields[t] || {};
+  const name = PLATFORMS[t] ? t + "-" + String(f.user || "").replace(/^[@$]+/, "")
+    : ({ url: f.url, wifi: f.ssid, vcard: [f.first, f.last].join("-"), event: f.title, text: "text" })[t] || t;
+  return "qr-" + (slug(name) || t) + "-" + S.style;
 }
 async function saveFile(filename, data) {
   if (downloads) {
@@ -1530,7 +1802,24 @@ async function saveFile(filename, data) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   setStatus("Saved " + filename + ".");
 }
-function exportSVG() { return '<?xml version="1.0" encoding="UTF-8"?>\n' + buildSVG(current, true).svg; }
+function exportSVG(Q = current) { return '<?xml version="1.0" encoding="UTF-8"?>\n' + buildSVG(Q, true).svg; }
+// PNG of a built code at the chosen size and DPI
+function pngBlob(Q) {
+  return new Promise((resolve, reject) => {
+    const { svg, L } = buildSVG(Q, false);
+    const w = Math.min(10000, pngPixels()), h = Math.round(w * L.H / L.W);
+    const img = new Image();
+    img.onload = () => {
+      const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      const ctx = cv.getContext("2d"); ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, 0, 0, w, h);
+      cv.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("size"))), "image/png");
+    };
+    img.onerror = () => reject(new Error("image"));
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace("<svg ", `<svg width="${w}" height="${h}" `).replace(/ width="[\d.]+" height="[\d.]+">/, ">"));
+  });
+}
+const pngError = (e) => (e && e.message === "image" ? "Couldn't create the PNG. Try a different logo image." : "Couldn't create the PNG. Try a smaller size.");
 $("dlSvg").addEventListener("click", () => { if (current) saveFile(fileBase() + ".svg", exportSVG()); });
 $("copySvg").addEventListener("click", () => {
   if (!current) return;
@@ -1541,23 +1830,46 @@ $("copySvg").addEventListener("click", () => {
 });
 $("dlPng").addEventListener("click", () => {
   if (!current) return;
-  const { svg, L } = buildSVG(current, false);
-  const w = Math.min(10000, pngPixels()), h = Math.round(w * L.H / L.W);
-  const img = new Image();
-  img.onload = () => {
-    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
-    const ctx = cv.getContext("2d"); ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, 0, 0, w, h);
-    cv.toBlob((blob) => { if (blob) saveFile(fileBase() + ".png", blob); else setStatus("Couldn't create the PNG. Try a smaller size."); }, "image/png");
-  };
-  img.onerror = () => setStatus("Couldn't create the PNG. Try a different logo image.");
-  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace("<svg ", `<svg width="${w}" height="${h}" `).replace(/ width="[\d.]+" height="[\d.]+">/, ">"));
+  pngBlob(current).then((blob) => saveFile(fileBase() + ".png", blob), (e) => setStatus(pngError(e)));
+});
+// Every code in the set, one file each, in a ZIP named after the codes. Empty or too-long codes are left out.
+async function buildZip(ext, onProgress) {
+  const all = buildAll(), zip = new window.JSZip(), used = new Set(), skipped = [];
+  let count = 0;
+  for (const q of all) {
+    if (q.error) { skipped.push(q.code.name); continue; }
+    const base = "qr-" + (slug(q.code.name) || "code");
+    let name = base, i = 2;
+    while (used.has(name)) name = `${base}-${i++}`;
+    used.add(name);
+    count++;
+    if (onProgress) onProgress(count);
+    zip.file(`${name}.${ext}`, ext === "png" ? await pngBlob(q) : exportSVG(q));
+  }
+  return { blob: count ? await zip.generateAsync({ type: "blob" }) : null, count, skipped };
+}
+let zipping = false;
+$("dlAll").addEventListener("click", async () => {
+  if (zipping) return;
+  if (!window.JSZip) { setStatus("The ZIP tool didn't load. Check your connection and reload the page."); return; }
+  zipping = true; $("dlAll").disabled = true;
+  const ext = S.zipFormat === "png" ? "png" : "svg";
+  try {
+    const { blob, count, skipped } = await buildZip(ext, (n) => setStatus(`Preparing file ${n}…`));
+    if (!count) { setStatus("There's nothing to download yet. Fill in at least one code."); return; }
+    await saveFile("qr-codes.zip", blob);
+    if (skipped.length) setStatus(`${$("status").textContent} Left out ${skipped.join(", ")}: empty, or too much data.`);
+  } catch (e) {
+    setStatus(ext === "png" ? pngError(e) : "Couldn't build the ZIP. Try again, or download the codes one at a time.");
+  } finally { zipping = false; $("dlAll").disabled = false; }
 });
 
 // expose for testing
 window.__qr = { get state() { return S; }, get current() { return current; }, buildSVG, buildPayload, render, logoLimits, logoLoad, codeLayout, functionMask, ECC, RS_BLOCKS,
-  MODULE_STYLES, EYE_FRAMES, EYE_CENTERS, STYLE_EYES, modulesPath, styleIcon, frameIcon, centerIcon, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W), laserChecks: () => current && laserChecks(current, physical() / layout(current.n).W) };
+  MODULE_STYLES, EYE_FRAMES, EYE_CENTERS, STYLE_EYES, modulesPath, styleIcon, frameIcon, centerIcon,
+  PLATFORMS, TYPES, activeCode, buildAll, buildZip, selectCode, addCode, removeCode, fileBase, exportSVG, get built() { return built; }, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W), laserChecks: () => current && laserChecks(current, physical() / layout(current.n).W) };
 
+buildTabs();
 buildFields();
 render();
 })();
