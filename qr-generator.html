@@ -561,7 +561,8 @@ try {
     if (S.style === "leaf") S.style = "rounded";
     if (!["squares", "rounded", "circles", "fluid"].includes(S.style)) S.style = "circles";
     // before the eye frame had its own module shape, separate frames used the data modules' shape
-    if (!saved.eyeRingStyle) S.eyeRingStyle = ["squares", "rounded", "circles"].includes(S.style) ? S.style : "squares";
+    // (from the saved style, so a saved Leaf design keeps Leaf frame modules)
+    if (!saved.eyeRingStyle) S.eyeRingStyle = ["squares", "rounded", "circles", "leaf"].includes(saved.style) ? saved.style : "squares";
     delete S.eyeCenterSolid;
     // below 65% codes failed even clean renders in testing, so the slider stops there
     S.moduleScale = Math.max(65, Math.min(100, +S.moduleScale || 85));
@@ -949,7 +950,12 @@ const MODULE_STYLES = {
   fluid: { label: "Fluid", fluid: true, cell: (x, y, s, o) => { const R = s * 0.35; return rr4(x + o, y + o, s, s, [R, R, R, R]); } }
 };
 // Module shapes an eye frame can be built from when it's made of separate modules (fluid would join them back into one ring).
-const RING_STYLES = ["squares", "rounded", "circles"];
+// Leaf is offered for eye frames only, not for the data modules.
+const RING_MODULES = {
+  squares: MODULE_STYLES.squares, rounded: MODULE_STYLES.rounded, circles: MODULE_STYLES.circles,
+  leaf: { label: "Leaf", cell: (x, y, s, o) => rr4(x + o, y + o, s, s, [s / 2, 0, s / 2, 0]) }
+};
+const RING_STYLES = Object.keys(RING_MODULES);
 // Eye shapes picked when a module style is chosen (frame, center); they can be changed afterwards.
 const STYLE_EYES = { squares: ["square", "square"], rounded: ["rounded", "rounded"], circles: ["rounded", "rounded"], fluid: ["rounded", "rounded"] };
 const styleDef = () => MODULE_STYLES[S.style] || MODULE_STYLES.squares;
@@ -957,7 +963,6 @@ const styleDef = () => MODULE_STYLES[S.style] || MODULE_STYLES.squares;
 const DROPPED_EYES = { squircle: "soft", plus: "square" };
 if (!EYE_FRAMES[S.eyeOuter]) S.eyeOuter = DROPPED_EYES[S.eyeOuter] || "square";
 if (!EYE_CENTERS[S.eyeInner]) S.eyeInner = DROPPED_EYES[S.eyeInner] || "square";
-if (S.eyeRingStyle === "leaf") S.eyeRingStyle = "rounded";
 if (!RING_STYLES.includes(S.eyeRingStyle)) S.eyeRingStyle = RING_STYLES.includes(S.style) ? S.style : "squares";
 
 // Path for all data modules; dark(r, c) says whether a module is drawn there.
@@ -1044,7 +1049,7 @@ function buildSVG(Q, forExport, gid = "qrfill") {
     const b = { x: C, y: R, o, s, i };
     if (eyeMode() === "separate") {
       // outer ring drawn as separate modules, in a module shape chosen apart from the data modules
-      const ringCell = (MODULE_STYLES[S.eyeRingStyle] || MODULE_STYLES.squares).cell;
+      const ringCell = (RING_MODULES[S.eyeRingStyle] || RING_MODULES.squares).cell;
       for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++)
         if ((r === 0 || r === 6 || c === 0 || c === 6) && m[R + r][C + c]) frames += ringCell(C + c, R + r, s, o);
     } else frames += frameDef.path(b);
@@ -1283,7 +1288,7 @@ const centerIcon = (key) => iconSvg("1.85 1.85 3.3 3.3", EYE_CENTERS[key].path({
 // an eye frame built from separate modules of one shape: a small 4×4 ring, so each module stays big enough to read
 function ringIcon(key) {
   let d = "";
-  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (r === 0 || r === 3 || c === 0 || c === 3) d += MODULE_STYLES[key].cell(c, r, 0.84, 0.08);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (r === 0 || r === 3 || c === 0 || c === 3) d += RING_MODULES[key].cell(c, r, 0.84, 0.08);
   return iconSvg("-0.2 -0.2 4.4 4.4", d);
 }
 // small icon cards with labels (module styles, eye frames, eye centers, gradient directions)
@@ -1308,7 +1313,7 @@ shapePicker("styleCards", Object.keys(MODULE_STYLES).map((k) => [k, MODULE_STYLE
 segment("eyeMode", [["solid", "Solid shapes"], ["separate", "Separate modules"]], () => S.eyeMode, (v) => S.eyeMode = v);
 shapePicker("eyeOuter", Object.keys(EYE_FRAMES).map((k) => [k, EYE_FRAMES[k].label, frameIcon(k)]), () => S.eyeOuter, (v) => S.eyeOuter = v);
 // with separate modules, the eye frame is built from its own module shape, set apart from the other modules
-shapePicker("eyeRing", RING_STYLES.map((k) => [k, MODULE_STYLES[k].label, ringIcon(k)]), () => S.eyeRingStyle, (v) => S.eyeRingStyle = v);
+shapePicker("eyeRing", RING_STYLES.map((k) => [k, RING_MODULES[k].label, ringIcon(k)]), () => S.eyeRingStyle, (v) => S.eyeRingStyle = v);
 shapePicker("eyeInner", Object.keys(EYE_CENTERS).map((k) => [k, EYE_CENTERS[k].label, centerIcon(k)]), () => S.eyeInner, (v) => S.eyeInner = v);
 segment("fillMode", [["solid", "Solid"], ["gradient", "Gradient"]], () => S.fillMode, (v) => S.fillMode = v);
 shapePicker("gradDir", GRAD_DIRS.map(([k, label]) => [k, label, `<i class="swatch" data-dir="${k}"></i>`]), () => S.gradDir, (v) => S.gradDir = v);
