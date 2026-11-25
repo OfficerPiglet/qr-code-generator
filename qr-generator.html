@@ -557,9 +557,11 @@ try {
     // settings saved by the older Standard/Offset styles
     if (S.style === "standard") { S.style = "squares"; S.moduleScale = 100; }
     else if (S.style === "offset") S.style = "squares";
-    if (!["squares", "rounded", "circles", "leaf", "fluid"].includes(S.style)) S.style = "circles";
+    // Leaf modules were dropped; Rounded is the closest kept style
+    if (S.style === "leaf") S.style = "rounded";
+    if (!["squares", "rounded", "circles", "fluid"].includes(S.style)) S.style = "circles";
     // before the eye frame had its own module shape, separate frames used the data modules' shape
-    if (!saved.eyeRingStyle) S.eyeRingStyle = ["squares", "rounded", "circles", "leaf"].includes(S.style) ? S.style : "squares";
+    if (!saved.eyeRingStyle) S.eyeRingStyle = ["squares", "rounded", "circles"].includes(S.style) ? S.style : "squares";
     delete S.eyeCenterSolid;
     // below 65% codes failed even clean renders in testing, so the slider stops there
     S.moduleScale = Math.max(65, Math.min(100, +S.moduleScale || 85));
@@ -944,18 +946,18 @@ const MODULE_STYLES = {
   squares: { label: "Squares", cell: (x, y, s, o) => rr4(x + o, y + o, s, s, Z4) },
   rounded: { label: "Rounded", cell: (x, y, s, o) => { const R = s * S.moduleRound / 100; return rr4(x + o, y + o, s, s, [R, R, R, R]); } },
   circles: { label: "Circles", cell: (x, y, s) => circleAt(x + 0.5, y + 0.5, s / 2) },
-  leaf: { label: "Leaf", cell: (x, y, s, o) => rr4(x + o, y + o, s, s, [s / 2, 0, s / 2, 0]) },
   fluid: { label: "Fluid", fluid: true, cell: (x, y, s, o) => { const R = s * 0.35; return rr4(x + o, y + o, s, s, [R, R, R, R]); } }
 };
 // Module shapes an eye frame can be built from when it's made of separate modules (fluid would join them back into one ring).
-const RING_STYLES = ["squares", "rounded", "circles", "leaf"];
+const RING_STYLES = ["squares", "rounded", "circles"];
 // Eye shapes picked when a module style is chosen (frame, center); they can be changed afterwards.
-const STYLE_EYES = { squares: ["square", "square"], rounded: ["rounded", "rounded"], circles: ["rounded", "rounded"], leaf: ["leaf", "leaf"], fluid: ["rounded", "rounded"] };
+const STYLE_EYES = { squares: ["square", "square"], rounded: ["rounded", "rounded"], circles: ["rounded", "rounded"], fluid: ["rounded", "rounded"] };
 const styleDef = () => MODULE_STYLES[S.style] || MODULE_STYLES.squares;
 // saved settings may name shapes that no longer exist; dropped ones get the closest kept shape
 const DROPPED_EYES = { squircle: "soft", plus: "square" };
 if (!EYE_FRAMES[S.eyeOuter]) S.eyeOuter = DROPPED_EYES[S.eyeOuter] || "square";
 if (!EYE_CENTERS[S.eyeInner]) S.eyeInner = DROPPED_EYES[S.eyeInner] || "square";
+if (S.eyeRingStyle === "leaf") S.eyeRingStyle = "rounded";
 if (!RING_STYLES.includes(S.eyeRingStyle)) S.eyeRingStyle = RING_STYLES.includes(S.style) ? S.style : "squares";
 
 // Path for all data modules; dark(r, c) says whether a module is drawn there.
@@ -1689,13 +1691,12 @@ function showChecks(pill, list, items, labels, okText) {
 const SCAN = {
   // Module size (%) per style and density: [fails below, risky below]. Denser codes need fuller modules.
   minScale: [
-    { maxV: 4, squares: [65, 70], rounded: [65, 70], circles: [65, 75], leaf: [65, 70] },
-    { maxV: 9, squares: [65, 70], rounded: [65, 70], circles: [70, 75], leaf: [70, 75] },
-    { maxV: 14, squares: [75, 80], rounded: [75, 85], circles: [80, 90], leaf: [85, 90] },
-    // Leaf at 90% failed on version 17 (both payloads) but passed on version 20, so below 95% counts as failing for both bands
-    { maxV: 19, squares: [80, 85], rounded: [80, 85], circles: [85, 90], leaf: [95, 95] },
-    { maxV: 24, squares: [90, 95], rounded: [85, 90], circles: [90, 95], leaf: [95, 95] },
-    { maxV: 40, squares: [95, 100], rounded: [95, 100], circles: [95, 101], leaf: [95, 101] }
+    { maxV: 4, squares: [65, 70], rounded: [65, 70], circles: [65, 75] },
+    { maxV: 9, squares: [65, 70], rounded: [65, 70], circles: [70, 75] },
+    { maxV: 14, squares: [75, 80], rounded: [75, 85], circles: [80, 90] },
+    { maxV: 19, squares: [80, 85], rounded: [80, 85], circles: [85, 90] },
+    { maxV: 24, squares: [90, 95], rounded: [85, 90], circles: [90, 95] },
+    { maxV: 40, squares: [95, 100], rounded: [95, 100], circles: [95, 101] }
   ],
   // contrast ratio [fails below, risky below]: full-size modules tolerate less contrast than gapped ones
   contrastFull: [2.2, 3], contrastGapped: [2.8, 3.5],

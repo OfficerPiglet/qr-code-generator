@@ -22,7 +22,7 @@
   <summary>What the suites found (November 2026), and where it is used in the generator</summary>
   <ul>
     <li><b>styles</b>, <b>dense</b>: the module size a code needs grows with its density, and circles need about 10% more than squares. Up to version 9, 65–75% is fine. At version 12, squares need 80% and circles 90%; at version 20, 90%; from version 25, 95%. Below 65% codes failed even clean renders. → <code>SCAN.minScale</code>, slider minimum 65%.</li>
-    <li><b>eyes</b>: eye frame and center shapes made no measurable difference. Neither did the module shape a "Separate modules" frame is built from: Squares, Rounded, Circles and Leaf frames around circle modules all scored the same at 70%, 85% and 100%.</li>
+    <li><b>eyes</b>: eye frame and center shapes made no measurable difference. Neither did the module shape a "Separate modules" frame is built from: Squares, Rounded, Circles and (since dropped) Leaf frames around circle modules all scored the same at 70%, 85% and 100%.</li>
     <li><b>logo</b>, <b>logoLoad</b>: the old codeword estimate let large logos overload one Reed–Solomon block (worst block at 117–133% on dense level H codes), and those failed. Logos up to 100% of the worst block's capacity decode; above about 105% they fail. → exact per-block load, <code>logoLoad()</code>.</li>
     <li><b>glare</b>: white blots like glare spots. Compared with no logo, a logo at 50% load kept 75–95% of the damage tolerance, 70–80% load kept 45–75%, 100% load kept 18–30% on small codes. → <code>LOGO_MAX_LOAD</code> 0.8, <code>LOGO_REC_LOAD</code> 0.5.</li>
     <li>Ring or nested-square logos about the size of a corner eye cut robustness in half; plain, lettered and star-shaped logos did not. → logo shape check.</li>
@@ -31,11 +31,11 @@
     <li><b>resolution</b>: PNGs need about 3 px per module for full squares and 4–5 for gapped styles.</li>
     <li><b>content</b>: UTF-8 text and every content type decode exactly; byte capacity matches the standard at all levels.</li>
     <li><b>validate</b>: the generator's own verdict against measured results; nothing it calls fine failed, and nothing it calls likely to fail scanned well.</li>
-    <li><b>shapes</b>: every eye frame, eye center and module style in the generator. In the original candidate round, Thin, Double and Brackets frames failed; Star, Heart and Dots centers failed and Spark was weak; Spark modules were weak. Those were left out, and later Plus and Squircle were dropped too. The kept shapes scan like the plain design, with these exceptions, handled by scan checks:
-      a Diamond frame with a center that pokes into its ring (Square, Soft, Teardrop, Leaf) is weaker and once failed outright;
-      Leaf modules failed at 80% on version 13, so they need 85% there.</li>
+    <li><b>shapes</b>: every eye frame, eye center and module style in the generator. In the original candidate round, Thin, Double and Brackets frames failed; Star, Heart and Dots centers failed and Spark was weak; Spark modules were weak. Those were left out, and later Plus and Squircle shapes and Leaf modules were dropped too. The kept shapes scan like the plain design, with one exception, handled by a scan check:
+      a Diamond frame with a center that pokes into its ring (Square, Soft, Teardrop, Leaf) is weaker and once failed outright.
+      (Leaf modules, before they were dropped, failed at 80% on version 13 and needed 85% there.)</li>
     <li><b>sets</b>: a Website, Instagram, Venmo and Cash App set. Checks each link, that "same density" gives every code one version (and that turning it off doesn't), that per-code captions are drawn, and that the Download all ZIP holds one correctly named file per code, empty codes left out, each one decoding to its link (SVG and PNG).</li>
-    <li><b>denseShapes</b>: Leaf failed at 85–90% on version 17 and at 85% on version 20, scanned at 90–95% and up, and on version 26 was weaker than plain squares even at 100%. Fluid matched plain squares at every density. → <code>SCAN.minScale</code> row for leaf.</li>
+    <li><b>denseShapes</b>: Fluid matched plain squares at every density, so it has no module size limit. (Leaf modules, since dropped, failed at 85–90% on version 17 and at 85% on version 20, and on version 26 were weaker than plain squares even at 100%.)</li>
     <li><b>gradients</b>: a gradient always scanned at least as well as a solid fill in its lighter-end color, so the generator judges contrast by the lighter end. With a very light end, only the diagonal direction survived, because it puts the light end in the corner without an eye.</li>
   </ul>
 </details>
@@ -107,7 +107,7 @@ const LOGO = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
 const oneCode = (type, fields) => [{ name: "Test", named: true, type, fields: { [type]: fields }, caption: "" }];
 // "Separate modules" eye frames have their own module shape. Unless a case names one, they use the data modules' shape
 // (squares for Fluid), as they did before the frame had its own picker, so older cases keep measuring the same design.
-const RINGS = ["squares", "rounded", "circles", "leaf"];
+const RINGS = ["squares", "rounded", "circles"];
 function applyCase(codes, s) {
   const S = G.state;
   Object.assign(S, JSON.parse(JSON.stringify(BASE)), { codes, active: 0 }, s || {});
@@ -545,10 +545,10 @@ const SUITES = {
     }
   },
 
-  // Leaf and Fluid modules on dense codes (versions 17, 20 and 26), with solid square eyes so only
+  // Fluid modules on dense codes (versions 17, 20 and 26), with solid square eyes so only
   // the module shape varies, against plain full-size squares at the same density.
   async denseShapes(out) {
-    const cfgs = [["squares", 100], ["leaf", 85], ["leaf", 90], ["leaf", 95], ["leaf", 100], ["fluid", 100]];
+    const cfgs = [["squares", 100], ["fluid", 100]];
     for (const len of [500, 650, 1000]) for (const [style, sc] of cfgs) for (const seed of [1, 2]) {
       const r = await caseScore(textOfLength(len, len * 10 + seed), { style, moduleScale: sc, eyeOuter: "square", eyeInner: "square" });
       out.push(Object.assign({ label: `${style} ${sc}% ${len}ch seed ${seed}`, style, sc, len, seed }, r));
