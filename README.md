@@ -1,8 +1,10 @@
-# QR Code Workshop
+# QR Code Generator
 
 A single-page QR code generator for print, screens and laser cutting.
 
-- `qr-generator.html`: the generator. Open it in a browser; it needs no build step.
+**Use it online:** https://natanthefirst.github.io/qr-code-generator/
+
+- `index.html`: the generator. Open it in a browser; it needs no build step.
   - **Code sets:** press **+ Add codes** and pick as many types as you like (any mix of the 19 types, up to 20 codes) to make several codes that share one style. Each code has its own content and can have its own caption. **Same density for every code** keeps module and logo sizes matched across the set. **Download all** saves them as a ZIP.
   - **Content types:** web links, text, email, phone, SMS, Wi-Fi, contacts, events and locations, plus social and payment profiles (Instagram, TikTok, Facebook, X, YouTube, LinkedIn, WhatsApp, Venmo, Cash App and PayPal) from just a username.
 - `tests/scan-matrix.html`: the scan test harness. It renders codes with the generator, degrades them like phone photos (fewer pixels, blur, noise, dim light, tilt, glare) and reads them with two decoders, jsQR and ZXing.
@@ -19,7 +21,7 @@ Then open http://localhost:8000/tests/scan-matrix.html and press a suite button.
 
 ## Where the warning thresholds live
 
-All in `qr-generator.html`:
+All in `index.html`:
 
 - `SCAN`: module size per style and density, contrast, quiet zone, print size and PNG resolution.
 - `LOGO_MAX_LOAD` and `LOGO_REC_LOAD`: the largest and recommended logo, as a share of what the worst-hit error-correction block can repair. `logoLoad()` computes that load exactly from the codeword layout.

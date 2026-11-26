@@ -15,7 +15,7 @@
 </head>
 <body>
 <h1>QR scan test matrix</h1>
-<p>Renders codes with <code>qr-generator.html</code>, degrades each one the way a phone camera would (fewer pixels per module, blur, noise, dim light, tilt) and decodes it with two independent decoders, jsQR and ZXing. A step passes when either decoder returns exactly the encoded text.</p>
+<p>Renders codes with <code>index.html</code>, degrades each one the way a phone camera would (fewer pixels per module, blur, noise, dim light, tilt) and decodes it with two independent decoders, jsQR and ZXing. A step passes when either decoder returns exactly the encoded text.</p>
 <p>Score <b>t</b> runs from 0 (clean, sharp render at 8 px per module) to 1 (2.5 px per module, heavy blur, noise, dim light and an 8° tilt). It is the highest severity a design survives before failing twice in a row; −1 means even a clean render failed. Compare designs against the plain black-on-white baseline of the same length. In each row, B means both decoders read it, j only jsQR, z only ZXing, and - neither.</p>
 <p>Serve the project folder over http (for example <code>python -m http.server</code>) and open <code>tests/scan-matrix.html</code>. Results are logged below and kept in <code>window.RESULTS</code>. Larger suites take several minutes.</p>
 <details>
@@ -55,7 +55,7 @@ const ready = new Promise((resolve) => {
   const f = document.getElementById("gen");
   f.addEventListener("load", () => { G = f.contentWindow.__qr; resolve(); });
   // a fresh copy every time, so a cached generator never skews results
-  f.src = "../qr-generator.html?test&t=" + Date.now();
+  f.src = "../index.html?test&t=" + Date.now();
 });
 
 /* ---------- utilities ---------- */
