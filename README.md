@@ -28,3 +28,7 @@ All in `index.html`:
 - `LOGO_MAX_LOAD` and `LOGO_REC_LOAD`: the largest and recommended logo, as a share of what the worst-hit error-correction block can repair. `logoLoad()` computes that load exactly from the codeword layout.
 
 Change a threshold, then rerun the matching suite and the `validate` suite to check the generator's verdicts still match measured results.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
