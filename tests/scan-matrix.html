@@ -37,8 +37,6 @@
     <li><b>sets</b>: a Website, Instagram, Venmo and Cash App set. Checks each link, that "same density" gives every code one version (and that turning it off doesn't), that per-code captions are drawn, and that the Download all ZIP holds one correctly named file per code, empty codes left out, each one decoding to its link (SVG and PNG).</li>
     <li><b>denseShapes</b>: Fluid matched plain squares at every density, so it has no module size limit. (Leaf modules, since dropped, failed at 85–90% on version 17 and at 85% on version 20, and on version 26 were weaker than plain squares even at 100%.)</li>
     <li><b>gradients</b>: a gradient always scanned at least as well as a solid fill in its lighter-end color, so the generator judges contrast by the lighter end. With a very light end, only the diagonal direction survived, because it puts the light end in the corner without an eye.</li>
-    <li><b>photoTest</b>: the generator's Test scan score for reference designs, used to set <code>PHOTO</code> in the generator. Test scan has its own photo simulation: true perspective tilt, four photos per level held a little differently, and a level counts when at least half are read. Its hardest level (a 40° angle, 3.5 px per module, 62% light with a shadow, haze, blur and noise) is about the worst a plain short code still reads in. With that, plain codes scored 95% at 20 characters, 90% at 100, 45% at 280 (version 12) and 20% at 650 (version 20); Rounded at 85% scored 85% and 3:1 contrast 70%; designs the rules call likely to fail, 2:1 contrast and inverted codes scored 0%. Circles at 75% scored 90% with solid eyes on three different contents, but 35–85% with eye rings made of separate circles, the design whose score depends most on the content. A plain code's score otherwise varies by about 5–10 points with its content, and a test takes 0.2–3 s.
-      Two things set the simulation apart from real photos: on a perfectly clean image both scanners take flat gray patches for white, so photos always carry a little noise, and raw per-pixel noise breaks them far more than the smoothed noise phones scan, so noise stays low.</li>
   </ul>
 </details>
 <div id="buttons"></div>
@@ -593,32 +591,6 @@ const SUITES = {
         out.push({ label: `${len}ch ${ecl} logo ${k ? k + "×" + k : "none"}`, len, ecl, v: Q.v, k, load: k ? G.logoLoad(Q.n, Q.v, k, "square", ecl) : 0, glareSpots: tol.reduce((a, b) => a + b, 0) / tol.length, row: tol.join(",") });
       }
     }
-  },
-
-  // Test scan: the generator's own score (simulated phone photos at worse and worse angle, distance, focus and light)
-  // for reference designs, to calibrate PHOTO in index.html and check what the score scale says.
-  async photoTest(out) {
-    const plainLogo = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/></svg>');
-    const verdict = () => { const items = G.scanChecks() || []; return items.some((x) => x.level === "bad") ? "bad" : items.some((x) => x.level === "warn") ? "warn" : "ok"; };
-    const big = { size: 300, unit: "mm", dpi: 300 };
-    const round = { eyeMode: "separate", eyeOuter: "rounded", eyeInner: "rounded" };
-    const cases = [
-      ["plain", 20, {}], ["plain", 100, {}], ["plain", 280, {}], ["plain", 650, {}],
-      ["rounded 85%", 100, Object.assign({ style: "rounded", moduleScale: 85 }, round)],
-      ["circles 75%", 100, Object.assign({ style: "circles", moduleScale: 75 }, round)],
-      ["circles 75%", 280, Object.assign({ style: "circles", moduleScale: 75 }, round)],
-      ["circles 65%", 280, Object.assign({ style: "circles", moduleScale: 65 }, round)],
-      ["contrast 3:1", 100, { fg: grayForRatio(3) }],
-      ["contrast 2:1", 100, { fg: grayForRatio(2) }],
-      ["logo recommended H", 100, { ecl: "H", logo: plainLogo, logoFrac: null }],
-      ["logo max H", 100, { ecl: "H", logo: plainLogo, logoFrac: 1 }],
-      ["inverted", 100, { fg: "#ffffff", bg: "#000000" }]
-    ];
-    for (const [name, len, s] of cases) {
-      const Q = setup(textOfLength(len, len + 41), Object.assign({}, s, big));
-      const r = await G.scanScore(Q);
-      out.push({ label: `${name} ${len}ch`, v: Q.v, score: r.score, photos: r.photos, ms: r.ms, level: verdict() });
-    }
   }
 };
 
@@ -636,7 +608,6 @@ window.runSuite = async function (name) {
   for (const r of out) log(`  ${r.label}${r.v ? "  v" + r.v : ""}${r.t != null ? "  t " + r.t.toFixed(1) + "  " + r.row : ""}` +
     `${r.minPxm !== undefined ? "  " + r.row + "  min px/module " + r.minPxm : ""}` +
     `${r.glareSpots != null ? "  load " + r.load.toFixed(2) + "  glare spots survived " + r.glareSpots.toFixed(1) + " [" + r.row + "]" : ""}` +
-    `${r.score != null ? "  score " + r.score + "%  " + r.photos + " photos, " + r.ms + " ms" : ""}` +
     `${r.level ? "  verdict " + r.level : ""}${r.group === "capacity" ? `  max ${r.maxLen} bytes, v${r.v}, overflow blocked ${r.overflowBlocked}` : ""}` +
     `${r.group === "utf8" || r.group === "type" ? `  jsQR ${r.j} ZXing ${r.z}` : ""}`);
   return out.length;
