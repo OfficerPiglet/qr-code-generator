@@ -194,6 +194,16 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .score-scale b { font-variant-numeric: tabular-nums; }
 .score-scale li.here { background: var(--accent-soft); color: var(--ink); }
 .strip-score { font-size: 10.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.score-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.score-item { font: inherit; font-size: 13px; width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 5px 8px;
+  border: 1px solid transparent; border-radius: 7px; background: none; color: var(--ink); cursor: pointer; text-align: left; }
+.score-item:hover { border-color: var(--line); }
+.score-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.score-item[aria-current="true"] { background: var(--accent-soft); }
+.score-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-item b { font-variant-numeric: tabular-nums; flex: none; }
+.score-item b.ok { color: var(--ok); } .score-item b.warn { color: var(--warn); } .score-item b.bad { color: var(--bad); }
+.score-item b.none, .score-item.stale b { color: var(--muted); font-weight: 500; }
 .exports { display: flex; flex-wrap: wrap; gap: 8px; }
 #status { font-size: 12.5px; color: var(--muted); min-height: 1.2em; margin: 0; }
 .hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
@@ -236,7 +246,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           </div>
           <div class="field" id="codeNameField">
             <label for="codeName">Name <span style="font-weight:400">(shown on the tab and used for the file name)</span></label>
-            <input type="text" id="codeName" maxlength="40" spellcheck="false">
+            <input autocomplete="off" type="text" id="codeName" maxlength="40" spellcheck="false">
           </div>
           <div class="type-groups">
             <span class="lbl" id="typeLabel">Type</span>
@@ -246,7 +256,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <div id="fields" class="row"></div>
           <div class="field" id="codeCaptionField">
             <label for="codeCaption">Caption for this code <span style="font-weight:400">(leave blank to use the shared caption)</span></label>
-            <input type="text" id="codeCaption" maxlength="40">
+            <input autocomplete="off" type="text" id="codeCaption" maxlength="40">
           </div>
           <ul class="banner warn warn-list" id="contentWarn" hidden></ul>
           <div class="field">
@@ -266,12 +276,12 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           </div>
           <div class="field" id="scaleField">
             <label for="moduleScale">Module size <span style="font-weight:400">(below 100% leaves gaps between modules)</span></label>
-            <div class="range-row"><input type="range" id="moduleScale" min="65" max="100" step="1"><output id="moduleScaleOut"></output></div>
+            <div class="range-row"><input autocomplete="off" type="range" id="moduleScale" min="65" max="100" step="1"><output id="moduleScaleOut"></output></div>
             <p class="banner warn" id="scaleNote" hidden>Below 75%, dense codes get hard to scan. Make the code bigger or keep modules at 75% or more.</p>
           </div>
           <div class="field" id="roundField">
             <label for="moduleRound">Corner rounding</label>
-            <div class="range-row"><input type="range" id="moduleRound" min="10" max="45" step="1"><output id="moduleRoundOut"></output></div>
+            <div class="range-row"><input autocomplete="off" type="range" id="moduleRound" min="10" max="45" step="1"><output id="moduleRoundOut"></output></div>
           </div>
           <div class="field" id="eyeModeField">
             <span class="lbl">Eye frame construction</span>
@@ -296,10 +306,10 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <p class="note">Higher levels survive more damage and allow a bigger logo, but need more modules for the same data.</p>
           <div class="field" style="max-width:220px">
             <label for="minVersion">Minimum version (density)</label>
-            <select id="minVersion"></select>
+            <select autocomplete="off" id="minVersion"></select>
           </div>
           <div class="field" id="matchField">
-            <label class="check"><input type="checkbox" id="matchDensity"> Same density for every code</label>
+            <label class="check"><input autocomplete="off" type="checkbox" id="matchDensity"> Same density for every code</label>
             <p class="note" id="matchNote"></p>
           </div>
         </div>
@@ -323,7 +333,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <div id="logoControls" class="sec-body" style="padding:0">
             <div class="field">
               <label for="logoK">Logo size</label>
-              <div class="range-row"><input type="range" id="logoK" min="3" max="3" step="2" list="logoTicks"><output id="logoKOut"></output></div>
+              <div class="range-row"><input autocomplete="off" type="range" id="logoK" min="3" max="3" step="2" list="logoTicks"><output id="logoKOut"></output></div>
               <datalist id="logoTicks"></datalist>
               <p class="note" id="logoLimit"></p>
               <button class="btn" id="logoRec" type="button" style="align-self:flex-start">Use recommended size</button>
@@ -331,7 +341,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
             <div class="row">
               <div class="field">
                 <label for="logoPad">Padding around logo</label>
-                <div class="range-row"><input type="range" id="logoPad" min="0" max="2" step="0.1"><output id="logoPadOut"></output></div>
+                <div class="range-row"><input autocomplete="off" type="range" id="logoPad" min="0" max="2" step="0.1"><output id="logoPadOut"></output></div>
               </div>
               <div class="field"><span class="lbl">Cleared area</span><div class="seg" id="logoShape"></div></div>
             </div>
@@ -349,16 +359,16 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           </div>
           <div class="row">
             <div class="field"><label for="fgText" id="fgLabel">Modules</label>
-              <div class="color-row"><input type="color" id="fg" aria-label="Module color"><input type="text" id="fgText" spellcheck="false"></div></div>
+              <div class="color-row"><input autocomplete="off" type="color" id="fg" aria-label="Module color"><input autocomplete="off" type="text" id="fgText" spellcheck="false"></div></div>
             <div class="field" id="fg2Field"><label for="fg2Text">End color</label>
-              <div class="color-row"><input type="color" id="fg2" aria-label="Gradient end color"><input type="text" id="fg2Text" spellcheck="false">
+              <div class="color-row"><input autocomplete="off" type="color" id="fg2" aria-label="Gradient end color"><input autocomplete="off" type="text" id="fg2Text" spellcheck="false">
                 <button class="btn" id="gradSwap" type="button" title="Swap start and end colors">Swap</button></div></div>
             <div class="field"><label for="bgText">Background</label>
-              <div class="color-row"><input type="color" id="bg" aria-label="Background color"><input type="text" id="bgText" spellcheck="false"></div>
-              <label class="check"><input type="checkbox" id="transparent"> Transparent</label></div>
+              <div class="color-row"><input autocomplete="off" type="color" id="bg" aria-label="Background color"><input autocomplete="off" type="text" id="bgText" spellcheck="false"></div>
+              <label class="check"><input autocomplete="off" type="checkbox" id="transparent"> Transparent</label></div>
             <div class="field"><label for="eyeText">Corner eyes</label>
-              <div class="color-row"><input type="color" id="eye" aria-label="Eye color"><input type="text" id="eyeText" spellcheck="false"></div>
-              <label class="check"><input type="checkbox" id="eyeSame"> Same as modules</label></div>
+              <div class="color-row"><input autocomplete="off" type="color" id="eye" aria-label="Eye color"><input autocomplete="off" type="text" id="eyeText" spellcheck="false"></div>
+              <label class="check"><input autocomplete="off" type="checkbox" id="eyeSame"> Same as modules</label></div>
           </div>
           <div class="field" id="gradDirField">
             <span class="lbl">Gradient direction</span>
@@ -375,31 +385,31 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <div class="seg" id="frame"></div>
           <div id="frameControls" class="sec-body" style="padding:0">
             <div class="row" id="captionRow">
-              <div class="field"><label for="caption">Caption</label><input type="text" id="caption" maxlength="40"></div>
+              <div class="field"><label for="caption">Caption</label><input autocomplete="off" type="text" id="caption" maxlength="40"></div>
               <div class="field"><span class="lbl">Position</span><div class="seg" id="capPos"></div></div>
             </div>
             <div class="row" id="captionRow2">
               <div class="field"><label for="capFont">Font</label>
-                <select id="capFont">
+                <select autocomplete="off" id="capFont">
                   <option value="sans">Sans (Arial)</option>
                   <option value="grotesk">Bold sans (Arial Black)</option>
                   <option value="serif">Serif (Georgia)</option>
                   <option value="mono">Monospace (Courier)</option>
                 </select></div>
               <div class="field"><label for="capSize">Caption size</label>
-                <div class="range-row"><input type="range" id="capSize" min="1.5" max="5" step="0.1"><output id="capSizeOut"></output></div></div>
+                <div class="range-row"><input autocomplete="off" type="range" id="capSize" min="1.5" max="5" step="0.1"><output id="capSizeOut"></output></div></div>
             </div>
             <div class="row">
               <div class="field" id="frameColorField"><label for="frameColorText">Frame</label>
-                <div class="color-row"><input type="color" id="frameColor" aria-label="Frame color"><input type="text" id="frameColorText" spellcheck="false"></div></div>
+                <div class="color-row"><input autocomplete="off" type="color" id="frameColor" aria-label="Frame color"><input autocomplete="off" type="text" id="frameColorText" spellcheck="false"></div></div>
               <div class="field" id="capColorField"><label for="capColorText">Caption text</label>
-                <div class="color-row"><input type="color" id="capColor" aria-label="Caption color"><input type="text" id="capColorText" spellcheck="false"></div></div>
+                <div class="color-row"><input autocomplete="off" type="color" id="capColor" aria-label="Caption color"><input autocomplete="off" type="text" id="capColorText" spellcheck="false"></div></div>
             </div>
             <div class="row" id="borderRow">
               <div class="field"><label for="frameT">Border thickness</label>
-                <div class="range-row"><input type="range" id="frameT" min="0.5" max="4" step="0.25"><output id="frameTOut"></output></div></div>
+                <div class="range-row"><input autocomplete="off" type="range" id="frameT" min="0.5" max="4" step="0.25"><output id="frameTOut"></output></div></div>
               <div class="field"><label for="frameR">Corner radius</label>
-                <div class="range-row"><input type="range" id="frameR" min="0" max="6" step="0.25"><output id="frameROut"></output></div></div>
+                <div class="range-row"><input autocomplete="off" type="range" id="frameR" min="0" max="6" step="0.25"><output id="frameROut"></output></div></div>
             </div>
             <ul class="banner warn warn-list" id="captionWarn" hidden></ul>
           </div>
@@ -411,13 +421,13 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
         <summary>Size <span class="hint" id="sizeHint"></span></summary>
         <div class="sec-body">
           <div class="row">
-            <div class="field"><label for="size">Total width</label><input type="number" id="size" min="1" step="any"></div>
+            <div class="field"><label for="size">Total width</label><input autocomplete="off" type="number" id="size" min="1" step="any"></div>
             <div class="field"><span class="lbl">Unit</span><div class="seg" id="unit"></div></div>
-            <div class="field" id="dpiField"><label for="dpi">PNG resolution (DPI)</label><input type="number" id="dpi" min="72" max="1200" step="1"></div>
+            <div class="field" id="dpiField"><label for="dpi">PNG resolution (DPI)</label><input autocomplete="off" type="number" id="dpi" min="72" max="1200" step="1"></div>
           </div>
           <div class="field">
             <label for="quiet">Quiet zone (margin)</label>
-            <div class="range-row"><input type="range" id="quiet" min="0" max="10" step="1"><output id="quietOut"></output></div>
+            <div class="range-row"><input autocomplete="off" type="range" id="quiet" min="0" max="10" step="1"><output id="quietOut"></output></div>
             <p class="note">Scanners expect 4 modules of empty space around the code. Use less only if the surface around it is plain.</p>
           </div>
         </div>
@@ -445,7 +455,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <button class="btn" id="openProject" type="button">Open Project</button>
           <input type="file" id="projectFile" accept=".json,application/json" hidden>
         </div>
-        <p class="note">One file with every code and setting. Open it later to edit and download again; the page doesn't keep your codes once it's closed.</p>
+        <p class="note">One file with every code and setting. Open it later to edit and download again. The page keeps nothing: closing or reloading it starts over from the defaults.</p>
         <div class="status-row"><p id="status" role="status"></p><button class="btn" id="undoBtn" type="button" hidden>Undo</button></div>
       </div>
       <div class="card" id="checksCard">
@@ -454,17 +464,17 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
         <div class="scan-test">
           <div class="scan-test-head">
             <button class="btn" id="scanTestBtn" type="button">Test scan</button>
-            <button class="btn" id="scanTestAll" type="button" hidden>Test all codes</button>
             <span class="note" id="scanTestStatus" role="status"></span>
           </div>
-          <p class="note" id="scanTestAbout">Takes simulated phone photos of this code at worse and worse angles, distance, focus and light, and scores how bad they can get before the code stops scanning.</p>
+          <p class="note" id="scanTestAbout">Scores every code with the same set of simulated phone photos, from easy to hard: steeper angles, fewer pixels per module (farther away or a weaker camera), and dimmer, hazier, blurrier light. The score is the hardest level a code still reads at.</p>
+          <ul class="score-list" id="scoreList" aria-label="Scan score of every code" hidden></ul>
           <div class="scan-result" id="scanResult" hidden>
+            <span class="lbl" id="scoreFor" hidden></span>
             <div class="score-line"><span class="score-num" id="scoreNum"></span><span class="meter" aria-hidden="true"><span id="scoreBar"></span></span></div>
             <p class="note" id="scoreWhat"></p>
             <ul class="score-scale" id="scoreScale" aria-label="What the scores mean"></ul>
-            <p class="note">Simulated photos, read by two scanners (jsQR and ZXing) that, like older phones, can't read inverted codes. Print size doesn't change the score: a bigger print scans from farther away. Before a big print run, scan a test print with the oldest phone you can find.</p>
+            <p class="note">The test is the same every time, so a code always gets the same score. The photos are read by two scanners, jsQR and ZXing, which like older phones can't read inverted codes. Print size doesn't change the score: a bigger print can be scanned from farther away. Before a big print run, scan a test print with the oldest phone you can find.</p>
           </div>
-          <p class="note" id="scanSetResult" hidden></p>
         </div>
       </div>
       <div class="card">
@@ -568,10 +578,6 @@ const FONTS = {
   mono: "'Courier New', Courier, monospace"
 };
 const svgData = (svg) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-// Earlier versions came with a sample logo for a made-up brand. Every one of them starts with this green badge, so a
-// sample still in saved settings can be told apart from an uploaded logo (uploads are base64 data) and dropped.
-const SAMPLE_LOGO_BADGE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>';
-const isSampleLogo = (src) => typeof src === "string" && src.startsWith(svgData(SAMPLE_LOGO_BADGE));
 
 const TYPES = {
   url:   { label: "Link", fields: [{ k: "url", label: "Website address", type: "url", ph: "https://example.com", full: true }] },
@@ -629,47 +635,10 @@ const DEFAULTS = {
   frameColor: "#15211d", capColor: "#ffffff", frameT: 1, frameR: 1.5,
   size: 50, unit: "mm", dpi: 300, quiet: 4
 };
+// Every visit and every reload starts from these defaults: the page keeps nothing in the browser. Save Project is the
+// way to keep work. Earlier versions kept the look under these two keys, so whatever they left behind is cleared.
 let S = JSON.parse(JSON.stringify(DEFAULTS));
-// ?test (used by tests/scan-matrix.html) skips reading and writing saved settings
-const NO_SAVE = /[?&]test\b/.test(location.search);
-// Only the look is saved between visits, under STORE (older versions used OLD_STORE). The codes and what's typed into them
-// never are, so every visit starts with one blank code, and nothing typed, like a Wi-Fi password, stays in the browser.
-const STORE = "qr-generator-v2", OLD_STORE = "qr-workshop-v1";
-const CONTENT_KEYS = ["codes", "active", "type", "fields"];   // type and fields held the content before code sets
-try {
-  const saved = NO_SAVE ? null : JSON.parse(localStorage.getItem(STORE) || localStorage.getItem(OLD_STORE) || "null");
-  if (saved && typeof saved === "object") {
-    // content that earlier versions saved is dropped
-    for (const k of CONTENT_KEYS) delete saved[k];
-    S = Object.assign(S, saved);
-    // settings saved by the older Standard/Offset styles
-    if (S.style === "standard") { S.style = "squares"; S.moduleScale = 100; }
-    else if (S.style === "offset") S.style = "squares";
-    // Leaf modules were dropped; Rounded is the closest kept style
-    if (S.style === "leaf") S.style = "rounded";
-    if (!["squares", "rounded", "circles", "fluid"].includes(S.style)) S.style = "circles";
-    // before the eye frame had its own module shape, separate frames used the data modules' shape
-    if (!saved.eyeRingStyle) S.eyeRingStyle = ["squares", "rounded", "circles"].includes(S.style) ? S.style : "squares";
-    delete S.eyeCenterSolid;
-    // below 65% codes failed even clean renders in testing, so the slider stops there
-    S.moduleScale = Math.max(65, Math.min(100, +S.moduleScale || 85));
-    // the sample logo can't be picked any more, so a saved one goes
-    if (isSampleLogo(S.logo)) { S.logo = null; S.logoFrac = null; }
-  }
-} catch (e) { /* storage unavailable */ }
-let saveTimer = null;
-function persist() {
-  if (NO_SAVE) return;
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const look = Object.assign({}, S);
-    for (const k of CONTENT_KEYS) delete look[k];
-    // saving over the old settings also clears any content they held
-    try { localStorage.setItem(STORE, JSON.stringify(look)); }
-    catch (e) { try { localStorage.setItem(STORE, JSON.stringify(Object.assign(look, { logo: null }))); } catch (e2) { return; } }
-    try { localStorage.removeItem(OLD_STORE); } catch (e) { /* storage unavailable */ }
-  }, 300);
-}
+try { localStorage.removeItem("qr-generator-v2"); localStorage.removeItem("qr-workshop-v1"); } catch (e) { /* storage unavailable */ }
 
 /* ---------- payload builders ---------- */
 const wifiEsc = (s) => String(s || "").replace(/([\\;,:"])/g, "\\$1");
@@ -1614,7 +1583,6 @@ function render() {
   syncSegments();
   rangeSyncs.forEach((f) => f());
   syncColorInputs();
-  persist();
 
   const code = activeCode(), many = S.codes.length > 1, payload = buildPayload(code);
   $("payload").textContent = payload || "Fill in the fields above to generate a code.";
@@ -2149,9 +2117,10 @@ function scoreConditions(score) {
   return `Still read with the phone ${Math.round(c.tilt)}° off straight-on, at ${c.pxm.toFixed(1)} pixels per module (a far-away or ` +
     `low-resolution camera), in ${Math.round(c.light * 100)}% light with one side ${Math.round(c.shade * 100)}% darker, and with ${amount} blur, haze and noise.`;
 }
-async function runScanTest(all) {
+// Tests every code in the project that has content; codes already tested in their current design keep their score.
+async function runScanTest() {
   if (scanJob) { scanJob.stop = scanJob.stop || "stopped"; return; }   // while testing, the button stops the test
-  const items = (all ? built : [built[S.active]]).filter((q) => q && !q.error);
+  const items = built.filter((q) => q && !q.error);
   if (!items.length) return;
   const job = scanJob = { items, keys: items.map(scanKey), at: 0, photos: 0, stop: null, error: null };
   $("scanTestStatus").textContent = "";
@@ -2185,37 +2154,43 @@ function updateScanTest() {
     const now = built.find((b) => b.code === q.code);
     return !now || !!now.error || scanKey(now) !== scanJob.keys[n];
   })) scanJob.stop = "changed";
-  const ready = built.filter((b) => !b.error), running = !!scanJob;
-  $("scanTestBtn").textContent = running ? "Stop" : "Test scan";
-  $("scanTestAll").hidden = running || ready.length < 2;
-  $("scanTestAll").textContent = `Test all ${ready.length} codes`;
+  const testable = built.filter((b) => !b.error).length, many = built.length > 1, running = !!scanJob;
+  $("scanTestBtn").textContent = running ? "Stop" : testable > 1 ? `Test all ${testable} codes` : "Test scan";
   if (running) showScanProgress();
-  // this code's result: current, out of date (greyed), or none yet
+  // with a set, every code's score: current, out of date (greyed), or not tested yet; clicking one selects it
+  const list = $("scoreList");
+  list.hidden = !many;
+  list.innerHTML = "";
+  if (many) built.forEach((b, i) => {
+    const fresh = scanFor(b), last = lastScan.get(b.code), res = fresh || (last && last.res);
+    const li = document.createElement("li"), btn = document.createElement("button"), name = document.createElement("span"), val = document.createElement("b");
+    btn.type = "button"; btn.className = "score-item" + (res && !fresh ? " stale" : "");
+    btn.setAttribute("aria-current", String(i === S.active));
+    name.textContent = b.code.name;
+    if (b.error) { val.textContent = b.error === "overflow" ? "too much data" : "empty"; val.className = "none"; }
+    else if (res) { val.textContent = res.score + "%"; val.className = scoreLevel(res.score); if (!fresh) btn.title = "For an earlier version of this code. Test again."; }
+    else { val.textContent = "not tested"; val.className = "none"; }
+    btn.append(name, val);
+    btn.addEventListener("click", () => { selectCode(i); const again = $("scoreList").children[i]; if (again) again.firstChild.focus(); });
+    li.appendChild(btn); list.appendChild(li);
+  });
+  // the selected code's result in detail
   const q = current, fresh = scanFor(q), last = q && lastScan.get(q.code), res = fresh || (last && last.res);
   $("scanResult").hidden = !res;
   $("scanTestAbout").hidden = !!res;
   if (res) {
     const lv = scoreLevel(res.score), band = SCORE_SCALE.find(([at]) => res.score >= at);
     $("scanResult").classList.toggle("stale", !fresh);
+    $("scoreFor").hidden = !many; $("scoreFor").textContent = q.code.name;
     $("scoreNum").textContent = res.score + "%"; $("scoreNum").className = "score-num " + lv;
     $("scoreBar").style.width = res.score + "%"; $("scoreBar").className = lv;
     $("scoreWhat").textContent = fresh ? scoreConditions(res.score) : "This score is for an earlier version of this design. Test again.";
     for (const li of $("scoreScale").children) li.classList.toggle("here", !!band && +li.dataset.at === band[0]);
   }
-  // a whole set: the lowest and highest score once every code has a current result
-  const line = $("scanSetResult"), scored = ready.map((b) => ({ b, r: scanFor(b) }));
-  line.hidden = ready.length < 2 || !scored.every((x) => x.r);
-  if (!line.hidden) {
-    scored.sort((a, b) => a.r.score - b.r.score);
-    const lo = scored[0], hi = scored[scored.length - 1];
-    line.textContent = lo.r.score === hi.r.score ? `Every code in the set scores ${lo.r.score}%.`
-      : `Lowest in the set: ${lo.b.code.name}, ${lo.r.score}%. Highest: ${hi.b.code.name}, ${hi.r.score}%.`;
-  }
 }
 $("scoreScale").innerHTML = SCORE_SCALE.map(([at, text]) =>
   `<li data-at="${at}"><b>${at}%</b><span>${text.replace("{angle}", Math.round(photoConditions(at / 100).tilt) + "°")}</span></li>`).join("");
-$("scanTestBtn").addEventListener("click", () => runScanTest(false));
-$("scanTestAll").addEventListener("click", () => runScanTest(true));
+$("scanTestBtn").addEventListener("click", () => runScanTest());
 
 /* ---------- export ---------- */
 let downloads = null, inViewer = false;
@@ -2236,23 +2211,25 @@ function fileBase(code = activeCode()) {
     : ({ url: f.url, wifi: f.ssid, vcard: [f.first, f.last].join("-"), event: f.title, text: "text" })[t] || t;
   return "qr-" + (slug(name) || t) + "-" + S.style;
 }
+// returns whether the file was handed over to be saved
 async function saveFile(filename, data) {
   if (downloads) {
-    try { await downloads.save({ filename, data }); setStatus("Saved " + filename + "."); }
+    try { await downloads.save({ filename, data }); setStatus("Saved " + filename + "."); return true; }
     catch (e) {
       const code = e && e.code;
       if (code === "declined") setStatus("Download cancelled.");
       else if (code === "rate_limited") setStatus("A download prompt is already open. Try again in a moment.");
       else setStatus("Downloads aren't available here. Use Copy SVG code instead.");
     }
-    return;
+    return false;
   }
-  if (inViewer) { setStatus("Downloads aren't available in this view. Use Copy SVG code, or open the page in a browser."); return; }
+  if (inViewer) { setStatus("Downloads aren't available in this view. Use Copy SVG code, or open the page in a browser."); return false; }
   const blob = data instanceof Blob ? data : new Blob([data], { type: "image/svg+xml" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   setStatus("Saved " + filename + ".");
+  return true;
 }
 function exportSVG(Q = current) { return '<?xml version="1.0" encoding="UTF-8"?>\n' + buildSVG(Q, true).svg; }
 // PNG of a built code at the chosen size and DPI
@@ -2324,9 +2301,9 @@ function projectFileName() {
   const d = new Date(), p = (n) => String(n).padStart(2, "0");
   return `qr-project-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`;
 }
-$("saveProject").addEventListener("click", () => {
+$("saveProject").addEventListener("click", async () => {
   const project = { app: PROJECT_APP, version: PROJECT_VERSION, saved: new Date().toISOString(), settings: S };
-  saveFile(projectFileName(), new Blob([JSON.stringify(project, null, 1)], { type: "application/json" }));
+  if (await saveFile(projectFileName(), new Blob([JSON.stringify(project, null, 1)], { type: "application/json" }))) markSaved();
 });
 // Every setting in an opened file must be a value the page itself could have set, or it keeps its default. So a damaged
 // or hand-edited file can't break the page or slip markup into the codes (colors, numbers and the logo go into the SVG).
@@ -2404,6 +2381,7 @@ $("projectFile").addEventListener("change", async (e) => {
   if (!settings) { setStatus(`${file.name} isn't a QR Code Generator project file.`); return; }
   const before = JSON.parse(JSON.stringify(S));
   applyProject(settings);
+  markSaved();                                               // what's on the page is now what's in the file
   const n = S.codes.length;
   offerUndo(`Opened ${file.name} with ${n} code${n === 1 ? "" : "s"}.`, () => applyProject(before));
 });
@@ -2417,6 +2395,22 @@ window.__qr = { get state() { return S; }, get current() { return current; }, bu
 buildTabs();
 buildFields();
 render();
+
+/* ---------- leaving the page ---------- */
+// Nothing is kept once the page is closed or reloaded, so the browser asks first ("Leave site? Changes you made may
+// not be saved") whenever something has changed since the page opened or since the last Save Project or Open Project.
+// tests/scan-matrix.html loads the page with ?test and changes it by script, so it never asks there.
+const snapshot = () => { const s = Object.assign({}, S); delete s.active; return JSON.stringify(s); };
+let savedSnapshot = snapshot(), restarting = false;
+const testing = /[?&]test\b/.test(location.search);
+function markSaved() { savedSnapshot = snapshot(); }
+addEventListener("beforeunload", (e) => {
+  if (restarting || testing || snapshot() === savedSnapshot) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
+// Coming back with the browser's back or forward button can bring back the page as it was left; start over instead.
+addEventListener("pageshow", (e) => { if (e.persisted) { restarting = true; location.reload(); } });
 })();
 </script>
 <!-- QR scanners for Test scan: jsQR 1.4.0 and ZXing for JS (@zxing/library 0.21.3), the unchanged files from their npm
