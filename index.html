@@ -414,6 +414,12 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <div class="seg" id="zipFormat"></div>
           <button class="btn primary" id="dlAll" type="button">Download all (ZIP)</button>
         </div>
+        <div class="exports">
+          <button class="btn" id="saveProject" type="button">Save Project</button>
+          <button class="btn" id="openProject" type="button">Open Project</button>
+          <input type="file" id="projectFile" accept=".json,application/json" hidden>
+        </div>
+        <p class="note">One file with every code and setting. Open it later to edit and download again; the page doesn't keep your codes once it's closed.</p>
         <div class="status-row"><p id="status" role="status"></p><button class="btn" id="undoBtn" type="button" hidden>Undo</button></div>
       </div>
       <div class="card" id="checksCard">
@@ -1151,25 +1157,31 @@ for (const t in TYPES) {
 $("addConfirm").addEventListener("click", () => { const pick = addPick; $("addPanel").hidden = true; addPick = []; addCodes(pick); });
 $("addCancel").addEventListener("click", closeAddPanel);
 $("addPanel").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeAddPanel(); } });
-// Removing is undoable for a while, since the page can't ask for confirmation.
-let removed = null, undoTimer = null;
+// Removing a code or opening a project can be undone for a while, since the page can't ask for confirmation.
+let undoAction = null, undoTimer = null;
+function offerUndo(message, action) {
+  setStatus(message);
+  undoAction = action; $("undoBtn").hidden = false;
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => { $("undoBtn").hidden = true; undoAction = null; }, 15000);
+}
 function removeCode(i) {
   if (S.codes.length < 2) return;
-  removed = { code: S.codes[i], index: i };
+  const code = S.codes[i];
   S.codes.splice(i, 1);
   if (S.active > i || S.active >= S.codes.length) S.active = Math.max(0, S.active - 1);
   selectCode(S.active);
-  setStatus(`Removed ${removed.code.name}.`);
-  $("undoBtn").hidden = false;
-  clearTimeout(undoTimer);
-  undoTimer = setTimeout(() => { $("undoBtn").hidden = true; removed = null; }, 15000);
+  offerUndo(`Removed ${code.name}.`, () => {
+    if (S.codes.length >= MAX_CODES) { setStatus(`A set holds up to ${MAX_CODES} codes, so ${code.name} can't be put back.`); return; }
+    const at = Math.min(i, S.codes.length);
+    S.codes.splice(at, 0, code);
+    selectCode(at);
+  });
 }
 $("undoBtn").addEventListener("click", () => {
-  if (!removed || S.codes.length >= MAX_CODES) return;
-  S.codes.splice(removed.index, 0, removed.code);
-  const i = removed.index;
-  removed = null; $("undoBtn").hidden = true; setStatus("");
-  selectCode(i);
+  const action = undoAction;
+  undoAction = null; $("undoBtn").hidden = true; clearTimeout(undoTimer); setStatus("");
+  if (action) action();
 });
 function buildTabs() {
   const box = $("codeTabs"); box.innerHTML = "";
@@ -1879,6 +1891,98 @@ $("dlAll").addEventListener("click", async () => {
   } catch (e) {
     setStatus(ext === "png" ? pngError(e) : "Couldn't build the ZIP. Try again, or download the codes one at a time.");
   } finally { zipping = false; $("dlAll").disabled = false; }
+});
+
+/* ---------- projects ---------- */
+// A project file holds every code and setting, logo included, so a set can be opened later, changed (a color, say)
+// and downloaded again. The page itself doesn't keep the codes between visits.
+const PROJECT_APP = "qr-code-generator", PROJECT_VERSION = 1;
+function projectFileName() {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  return `qr-project-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`;
+}
+$("saveProject").addEventListener("click", () => {
+  const project = { app: PROJECT_APP, version: PROJECT_VERSION, saved: new Date().toISOString(), settings: S };
+  saveFile(projectFileName(), new Blob([JSON.stringify(project, null, 1)], { type: "application/json" }));
+});
+// Every setting in an opened file must be a value the page itself could have set, or it keeps its default. So a damaged
+// or hand-edited file can't break the page or slip markup into the codes (colors, numbers and the logo go into the SVG).
+function cleanProject(src) {
+  if (!src || typeof src !== "object" || !Array.isArray(src.codes)) return null;
+  const out = JSON.parse(JSON.stringify(DEFAULTS));
+  const pick = (key, ok) => { if (key in src && ok(src[key])) out[key] = src[key]; };
+  const isNum = (v) => typeof v === "number" && isFinite(v);
+  const oneOf = (list) => (v) => list.includes(v);
+  const sliderValue = (id) => (v) => isNum(v) && v >= +$(id).min && v <= +$(id).max;
+  pick("style", oneOf(Object.keys(MODULE_STYLES)));
+  pick("eyeMode", oneOf(["solid", "separate"]));
+  pick("eyeOuter", oneOf(Object.keys(EYE_FRAMES)));
+  pick("eyeInner", oneOf(Object.keys(EYE_CENTERS)));
+  pick("eyeRingStyle", oneOf(RING_STYLES));
+  pick("ecl", oneOf(Object.keys(ECC)));
+  pick("logoShape", oneOf(["square", "circle"]));
+  pick("fillMode", oneOf(["solid", "gradient"]));
+  pick("gradDir", oneOf(GRAD_DIRS.map((d) => d[0])));
+  pick("frame", oneOf(["none", "border", "banner", "caption"]));
+  pick("capPos", oneOf(["bottom", "top"]));
+  pick("capFont", oneOf(Object.keys(FONTS)));
+  pick("unit", oneOf(["mm", "in", "px"]));
+  pick("zipFormat", oneOf(["svg", "png"]));
+  for (const k of COLOR_KEYS) { pick(k, (v) => typeof v === "string" && HEX.test(v)); out[k] = out[k].toLowerCase(); }
+  for (const k of ["transparent", "eyeSame", "matchDensity"]) pick(k, (v) => typeof v === "boolean");
+  for (const k of ["moduleScale", "moduleRound", "logoPad", "capSize", "frameT", "frameR", "quiet"]) pick(k, sliderValue(k));
+  pick("minVersion", (v) => Number.isInteger(v) && v >= 0 && v <= 40);
+  pick("size", (v) => isNum(v) && v > 0 && v <= 100000);
+  pick("dpi", (v) => Number.isInteger(v) && v >= 72 && v <= 1200);
+  pick("caption", (v) => typeof v === "string" && v.length <= 40);
+  pick("logoFrac", (v) => v === null || (isNum(v) && v > 0 && v <= 1));
+  // an uploaded logo, read as base64 data, which has nothing in it that could end the attribute it sits in
+  pick("logo", (v) => v === null || (typeof v === "string" && v.length < 8e6 && /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/.test(v)));
+  // codes: known types and fields only, holding text (or a choice the field offers, or on/off for a checkbox)
+  out.codes = src.codes.filter((c) => c && typeof c === "object" && TYPES[c.type]).slice(0, MAX_CODES).map((c) => {
+    const fields = {};
+    for (const t in TYPES) {
+      const f = c.fields && c.fields[t];
+      if (!f || typeof f !== "object") continue;
+      fields[t] = {};
+      for (const d of TYPES[t].fields) {
+        const v = f[d.k];
+        const ok = d.type === "check" ? typeof v === "boolean" : d.type === "select" ? d.opts.some(([o]) => o === v) : typeof v === "string" && v.length <= 10000;
+        if (ok) fields[t][d.k] = v;
+      }
+    }
+    const name = typeof c.name === "string" && c.name.trim() ? c.name.trim().slice(0, 40) : TYPES[c.type].label;
+    return { name, named: c.named === true, type: c.type, fields, caption: typeof c.caption === "string" ? c.caption.slice(0, 40) : "" };
+  });
+  if (!out.codes.length) return null;
+  out.active = Number.isInteger(src.active) ? Math.min(Math.max(src.active, 0), out.codes.length - 1) : 0;
+  return out;
+}
+// inputs render() leaves alone, so it doesn't fight someone typing in them; an opened project sets them here
+function syncTextInputs() {
+  $("caption").value = S.caption; $("capFont").value = S.capFont; $("minVersion").value = String(S.minVersion);
+  $("size").value = S.size; $("dpi").value = S.dpi;
+}
+function applyProject(settings) {
+  Object.assign(S, settings);
+  $("addPanel").hidden = true; addPick = [];
+  syncTextInputs(); buildTabs(); buildFields(); render();
+}
+$("openProject").addEventListener("click", () => $("projectFile").click());
+$("projectFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";                                       // so the same file can be opened again
+  if (!file) return;
+  let settings = null;
+  try {
+    const project = file.size < 20e6 ? JSON.parse(await file.text()) : null;
+    if (project && project.app === PROJECT_APP) settings = cleanProject(project.settings);
+  } catch (err) { /* not a project file */ }
+  if (!settings) { setStatus(`${file.name} isn't a QR Code Generator project file.`); return; }
+  const before = JSON.parse(JSON.stringify(S));
+  applyProject(settings);
+  const n = S.codes.length;
+  offerUndo(`Opened ${file.name} with ${n} code${n === 1 ? "" : "s"}.`, () => applyProject(before));
 });
 
 // expose for testing
