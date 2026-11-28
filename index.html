@@ -516,30 +516,16 @@ const DEFAULTS = {
 let S = JSON.parse(JSON.stringify(DEFAULTS));
 // ?test (used by tests/scan-matrix.html) skips reading and writing saved settings
 const NO_SAVE = /[?&]test\b/.test(location.search);
-// Settings are saved under STORE. OLD_STORE holds settings from before the page started blank, when the first code came
-// filled in with the sample content below and the sample logo. Loading those drops the samples but keeps anything changed.
+// Only the look is saved between visits, under STORE (older versions used OLD_STORE). The codes and what's typed into them
+// never are, so every visit starts with one blank code, and nothing typed, like a Wi-Fi password, stays in the browser.
 const STORE = "qr-generator-v2", OLD_STORE = "qr-workshop-v1";
-const OLD_SAMPLE_TEXT = { url: { url: "https://example.com/menu" }, text: { text: "Hello from the workshop" },
-  wifi: { ssid: "Workshop-Guest", pw: "example-pass" }, vcard: { first: "Sam", last: "Example" } };
+const CONTENT_KEYS = ["codes", "active", "type", "fields"];   // type and fields held the content before code sets
 try {
-  let saved = NO_SAVE ? null : JSON.parse(localStorage.getItem(STORE) || "null");
-  const old = !NO_SAVE && !saved;
-  if (old) saved = JSON.parse(localStorage.getItem(OLD_STORE) || "null");
+  const saved = NO_SAVE ? null : JSON.parse(localStorage.getItem(STORE) || localStorage.getItem(OLD_STORE) || "null");
   if (saved && typeof saved === "object") {
-    // settings saved before code sets held one code in type and fields
-    if (!Array.isArray(saved.codes) && saved.type) {
-      const type = TYPES[saved.type] ? saved.type : "url";
-      saved.codes = [{ name: TYPES[type].label, named: false, type, fields: saved.fields || {}, caption: "" }];
-      saved.active = 0;
-    }
-    delete saved.type; delete saved.fields;
+    // content that earlier versions saved is dropped
+    for (const k of CONTENT_KEYS) delete saved[k];
     S = Object.assign(S, saved);
-    S.codes = (Array.isArray(S.codes) ? S.codes : []).filter((c) => c && TYPES[c.type]).slice(0, MAX_CODES).map((c) => ({
-      name: String(c.name || TYPES[c.type].label), named: !!c.named, type: c.type,
-      fields: c.fields && typeof c.fields === "object" ? c.fields : {}, caption: String(c.caption || "")
-    }));
-    if (!S.codes.length) S.codes = JSON.parse(JSON.stringify(DEFAULTS.codes));
-    S.active = Math.max(0, Math.min(S.codes.length - 1, Math.floor(+S.active) || 0));
     // settings saved by the older Standard/Offset styles
     if (S.style === "standard") { S.style = "squares"; S.moduleScale = 100; }
     else if (S.style === "offset") S.style = "squares";
@@ -551,11 +537,6 @@ try {
     delete S.eyeCenterSolid;
     // below 65% codes failed even clean renders in testing, so the slider stops there
     S.moduleScale = Math.max(65, Math.min(100, +S.moduleScale || 85));
-    // sample text left exactly as it was filled in is cleared
-    if (old) for (const c of S.codes) for (const t in OLD_SAMPLE_TEXT) {
-      const f = c.fields[t], sample = OLD_SAMPLE_TEXT[t];
-      if (f && Object.keys(sample).every((k) => f[k] === sample[k])) for (const k in sample) f[k] = "";
-    }
     // the sample logo can't be picked any more, so a saved one goes
     if (isSampleLogo(S.logo)) { S.logo = null; S.logoFrac = null; }
   }
@@ -565,8 +546,11 @@ function persist() {
   if (NO_SAVE) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    try { localStorage.setItem(STORE, JSON.stringify(S)); }
-    catch (e) { try { localStorage.setItem(STORE, JSON.stringify(Object.assign({}, S, { logo: null }))); } catch (e2) { return; } }
+    const look = Object.assign({}, S);
+    for (const k of CONTENT_KEYS) delete look[k];
+    // saving over the old settings also clears any content they held
+    try { localStorage.setItem(STORE, JSON.stringify(look)); }
+    catch (e) { try { localStorage.setItem(STORE, JSON.stringify(Object.assign(look, { logo: null }))); } catch (e2) { return; } }
     try { localStorage.removeItem(OLD_STORE); } catch (e) { /* storage unavailable */ }
   }, 300);
 }
