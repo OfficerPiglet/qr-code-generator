@@ -55,6 +55,9 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 h1 { font-family: var(--font-display); font-size: 26px; letter-spacing: -.01em; margin: 0; text-wrap: balance; }
 .sub { color: var(--muted); margin: 0; }
+.src-link { font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; white-space: nowrap; border-radius: 4px; }
+.src-link:hover { text-decoration: underline; }
+.src-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .app { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 20px; align-items: start; }
 .controls { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 /* The preview column stays in view while the controls scroll. When it's taller than the window it scrolls on its own,
@@ -186,6 +189,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
       <h1>QR Code Generator</h1>
       <p class="sub">Make QR codes for print, screens and the laser cutter.</p>
     </div>
+    <!-- a new tab, since leaving the page loses the codes -->
+    <a class="src-link" href="https://github.com/natanthefirst/qr-code-generator" target="_blank" rel="noopener">Free and open source · GitHub</a>
   </header>
 
   <div class="app">
