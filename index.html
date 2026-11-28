@@ -453,17 +453,13 @@ const FONTS = {
   mono: "'Courier New', Courier, monospace"
 };
 const svgData = (svg) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-// Sample logo for a made-up brand: a leaf with a midrib. It has no rings or nested squares,
-// which scanners can mistake for a corner eye, so it raises no warning.
-const SAMPLE_LOGO = svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>' +
+// Sample logo for a made-up brand, added only with the Sample logo button: a leaf with a midrib. It has no rings or
+// nested squares, which scanners can mistake for a corner eye, so it raises no warning.
+const SAMPLE_LOGO_BADGE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>';
+const SAMPLE_LOGO = svgData(SAMPLE_LOGO_BADGE +
   '<path d="M24 78C24 46 44 26 78 22C76 56 56 76 24 78Z" fill="#fff"/><path d="M30 72L62 40" stroke="#1d6b57" stroke-width="5" stroke-linecap="round"/></svg>');
-// earlier sample logos; saved settings that still use one get the current sample instead
-const OLD_SAMPLE_LOGOS = [
-  svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>' +
-    '<circle cx="50" cy="50" r="27" fill="none" stroke="#fff" stroke-width="11"/><rect x="56" y="56" width="11" height="26" rx="5.5" transform="rotate(-45 61.5 69)" fill="#fff"/></svg>'),
-  svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1d6b57"/>' +
-    '<path d="M50 14 L59 41 L86 50 L59 59 L50 86 L41 59 L14 50 L41 41 Z" fill="#fff"/></svg>')
-];
+// this sample and every earlier one start with the same green badge
+const isSampleLogo = (src) => typeof src === "string" && src.startsWith(svgData(SAMPLE_LOGO_BADGE));
 
 const TYPES = {
   url:   { label: "Link", fields: [{ k: "url", label: "Website address", type: "url", ph: "https://example.com", full: true }] },
@@ -506,27 +502,15 @@ for (const key of ["instagram", "tiktok", "facebook", "x", "youtube", "linkedin"
 }
 
 /* ---------- state ---------- */
-// Sample content for the first code; codes added later start blank.
-const SAMPLE_FIELDS = {
-  url: { url: "https://example.com/menu" },
-  text: { text: "Hello from the workshop" },
-  email: { to: "", subject: "", body: "" },
-  phone: { phone: "" },
-  sms: { phone: "", msg: "" },
-  wifi: { ssid: "Workshop-Guest", pw: "example-pass", sec: "WPA", hidden: false },
-  vcard: { first: "Sam", last: "Example", org: "", title: "", phone: "", email: "", url: "", street: "", city: "", region: "", zip: "", country: "", note: "" },
-  event: { title: "", loc: "", start: "", end: "", desc: "" },
-  geo: { lat: "", lng: "", q: "" }
-};
 const MAX_CODES = 20;
 const DEFAULTS = {
   // Each code has its own content and optional caption; every other setting is shared by the whole set.
-  // named = the name was typed by hand, so it no longer follows the type.
-  codes: [{ name: "Link", named: false, type: "url", fields: SAMPLE_FIELDS, caption: "" }], active: 0,
+  // named = the name was typed by hand, so it no longer follows the type. Every code, the first one too, starts blank.
+  codes: [{ name: "Link", named: false, type: "url", fields: {}, caption: "" }], active: 0,
   matchDensity: true, zipFormat: "svg",
   style: "circles", moduleScale: 85, moduleRound: 30, eyeMode: "solid", eyeOuter: "rounded", eyeInner: "rounded", eyeRingStyle: "circles",
   ecl: "H", minVersion: 0,
-  logo: SAMPLE_LOGO, logoFrac: null, logoPad: 0.6, logoShape: "square",
+  logo: null, logoFrac: null, logoPad: 0.6, logoShape: "square",
   fg: "#15211d", bg: "#ffffff", transparent: false, eyeSame: false, eye: "#1d6b57",
   fillMode: "solid", fg2: "#1d6b57", gradDir: "tb",
   frame: "none", caption: "SCAN ME", capPos: "bottom", capSize: 2.6, capFont: "grotesk",
@@ -536,15 +520,20 @@ const DEFAULTS = {
 let S = JSON.parse(JSON.stringify(DEFAULTS));
 // ?test (used by tests/scan-matrix.html) skips reading and writing saved settings
 const NO_SAVE = /[?&]test\b/.test(location.search);
+// Settings are saved under STORE. OLD_STORE holds settings from before the page started blank, when the first code came
+// filled in with the sample content below and the sample logo. Loading those drops the samples but keeps anything changed.
+const STORE = "qr-generator-v2", OLD_STORE = "qr-workshop-v1";
+const OLD_SAMPLE_TEXT = { url: { url: "https://example.com/menu" }, text: { text: "Hello from the workshop" },
+  wifi: { ssid: "Workshop-Guest", pw: "example-pass" }, vcard: { first: "Sam", last: "Example" } };
 try {
-  const saved = NO_SAVE ? null : JSON.parse(localStorage.getItem("qr-workshop-v1") || "null");
+  let saved = NO_SAVE ? null : JSON.parse(localStorage.getItem(STORE) || "null");
+  const old = !NO_SAVE && !saved;
+  if (old) saved = JSON.parse(localStorage.getItem(OLD_STORE) || "null");
   if (saved && typeof saved === "object") {
     // settings saved before code sets held one code in type and fields
     if (!Array.isArray(saved.codes) && saved.type) {
-      const f = JSON.parse(JSON.stringify(SAMPLE_FIELDS));
-      for (const t in saved.fields || {}) f[t] = Object.assign({}, f[t] || {}, saved.fields[t]);
       const type = TYPES[saved.type] ? saved.type : "url";
-      saved.codes = [{ name: TYPES[type].label, named: false, type, fields: f, caption: "" }];
+      saved.codes = [{ name: TYPES[type].label, named: false, type, fields: saved.fields || {}, caption: "" }];
       saved.active = 0;
     }
     delete saved.type; delete saved.fields;
@@ -566,8 +555,14 @@ try {
     delete S.eyeCenterSolid;
     // below 65% codes failed even clean renders in testing, so the slider stops there
     S.moduleScale = Math.max(65, Math.min(100, +S.moduleScale || 85));
-    // an earlier sample logo becomes the current one, at its recommended size
-    if (OLD_SAMPLE_LOGOS.includes(S.logo)) { S.logo = SAMPLE_LOGO; S.logoFrac = null; }
+    if (old) {
+      // a sample left exactly as it was filled in is cleared, and the sample logo goes
+      for (const c of S.codes) for (const t in OLD_SAMPLE_TEXT) {
+        const f = c.fields[t], sample = OLD_SAMPLE_TEXT[t];
+        if (f && Object.keys(sample).every((k) => f[k] === sample[k])) for (const k in sample) f[k] = "";
+      }
+      if (isSampleLogo(S.logo)) { S.logo = null; S.logoFrac = null; }
+    }
   }
 } catch (e) { /* storage unavailable */ }
 let saveTimer = null;
@@ -575,8 +570,9 @@ function persist() {
   if (NO_SAVE) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    try { localStorage.setItem("qr-workshop-v1", JSON.stringify(S)); }
-    catch (e) { try { localStorage.setItem("qr-workshop-v1", JSON.stringify(Object.assign({}, S, { logo: null }))); } catch (e2) {} }
+    try { localStorage.setItem(STORE, JSON.stringify(S)); }
+    catch (e) { try { localStorage.setItem(STORE, JSON.stringify(Object.assign({}, S, { logo: null }))); } catch (e2) { return; } }
+    try { localStorage.removeItem(OLD_STORE); } catch (e) { /* storage unavailable */ }
   }, 300);
 }
 
