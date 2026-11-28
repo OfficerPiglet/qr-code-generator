@@ -2,6 +2,8 @@
 
 A single-page QR code generator for print, screens and laser cutting.
 
+![QR Code Generator — paste a link and style the code](https://raw.githubusercontent.com/yasirwhite/opendemo-media/main/natanthefirst-qr-code-generator/qr-code-generator-demo.gif)
+
 **Use it online:** https://natanthefirst.github.io/qr-code-generator/
 
 **Use it offline:** press **Save for offline use** at the top of the page, then open the saved file whenever you need it. It works with no internet connection. Downloading this repository and opening `index.html` works too.
