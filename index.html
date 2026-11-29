@@ -85,6 +85,7 @@ details.sec:not([open]) > summary::after { transform: rotate(-90deg); }
 input[type=text], input[type=url], input[type=email], input[type=tel], input[type=number], input[type=password], input[type=datetime-local], select, textarea {
   width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; min-width: 0; }
 textarea { resize: vertical; min-height: 64px; }
+.caption-box { min-height: 0; resize: none; }   /* a caption is one or two lines */
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible, .chip:focus-visible {
   outline: 2px solid var(--focus); outline-offset: 2px; }
 input[type=range] { width: 100%; accent-color: var(--accent); }
@@ -242,7 +243,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <div id="fields" class="row"></div>
           <div class="field" id="codeCaptionField">
             <label for="codeCaption">Caption for this code <span style="font-weight:400">(leave blank to use the shared caption)</span></label>
-            <input autocomplete="off" type="text" id="codeCaption" maxlength="40">
+            <textarea autocomplete="off" id="codeCaption" class="caption-box" rows="2" maxlength="81"></textarea>
           </div>
           <ul class="banner warn warn-list" id="contentWarn" hidden></ul>
           <div class="field">
@@ -375,7 +376,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <div class="seg" id="frame"></div>
           <div id="frameControls" class="sec-body" style="padding:0">
             <div class="row" id="captionRow">
-              <div class="field"><label for="caption">Caption</label><input autocomplete="off" type="text" id="caption" maxlength="40"></div>
+              <div class="field"><label for="caption">Caption</label><textarea autocomplete="off" id="caption" class="caption-box" rows="2" maxlength="81"></textarea></div>
               <div class="field"><span class="lbl">Position</span><div class="seg" id="capPos"></div></div>
             </div>
             <div class="row" id="captionRow2">
@@ -471,8 +472,6 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
     </div>
     <p class="note" id="dxfAbout"></p>
     <div class="dxf-options">
-      <label class="check"><input autocomplete="off" type="checkbox" id="dxfCaption"> Include the caption</label>
-      <p class="note" id="dxfCaptionNote" hidden></p>
       <div class="field">
         <span class="lbl">Mounting holes, in all four corners and on both sides</span>
         <div class="seg" id="dxfHoles" role="group" aria-label="Mounting hole size"></div>
@@ -1092,14 +1091,20 @@ function eyeMode() { return S.eyeMode; }
 // full-size squares are drawn as merged runs so no hairline seams appear between them
 function mergedSquares() { return S.style === "squares" && S.moduleScale >= 100; }
 
+// A caption is one or two lines of up to 40 characters; the second line starts with Enter.
+const CAP_LINE = 1.2;   // from one line of a caption to the next, in caption sizes
+const clampCaption = (v) => String(v).replace(/\r\n?/g, "\n").split("\n").slice(0, 2).map((l) => l.slice(0, 40)).join("\n");
 // A code's caption: its own text, or the shared caption when it has none.
 const captionText = (code = activeCode()) => ((code && code.caption || "").trim() || S.caption.trim());
-// Available width over estimated caption width: below 1 the caption gets squeezed to fit.
-function captionFit(W, code = activeCode()) {
-  const txt = captionText(code), fs = +S.capSize;
-  return txt ? (W * 0.9) / (txt.length * fs * 0.76) : 1;
-}
-// The frame actually drawn: an empty caption leaves no label band.
+// its lines, blank ones left out
+const captionLines = (code = activeCode()) => captionText(code).split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 2);
+// Available width over a line's estimated width: below 1 the line gets squeezed to fit.
+const lineFit = (W, line) => (line ? (W * 0.9) / (line.length * +S.capSize * 0.76) : Infinity);
+// the tightest fit among the caption's lines
+const captionFit = (W, code = activeCode()) => captionLines(code).reduce((m, l) => Math.min(m, lineFit(W, l)), Infinity);
+// where a line sits: its middle, from the middle of the caption
+const lineOffset = (i, count) => (i - (count - 1) / 2) * +S.capSize * CAP_LINE;
+// The frame actually drawn: an empty caption leaves no caption band.
 function frameMode(code = activeCode()) {
   const cap = captionText(code);
   if (S.frame === "banner" && !cap) return "border";
@@ -1107,7 +1112,8 @@ function frameMode(code = activeCode()) {
   return S.frame;
 }
 function layout(n, code = activeCode()) {
-  const q = Math.max(+S.quiet, eyeOverhang()), codeW = n + 2 * q, t = +S.frameT, B = +S.capSize * 1.9, fm = frameMode(code);
+  const q = Math.max(+S.quiet, eyeOverhang()), codeW = n + 2 * q, t = +S.frameT, fm = frameMode(code);
+  const B = +S.capSize * (1.9 + CAP_LINE * (Math.max(1, captionLines(code).length) - 1));   // the caption band
   let W = codeW, H = codeW, ox = q, oy = q, capY = null, codeBox = [0, 0];
   if (fm === "border") { W = H = codeW + 2 * t; ox = oy = t + q; codeBox = [t, t]; }
   else if (fm === "banner") {
@@ -1180,11 +1186,13 @@ function buildSVG(Q, forExport, gid = "qrfill", embedFont = !!forExport) {
     parts.push(`<rect width="${W}" height="${H}" fill="${bgFill}"/>`);
   }
   if (fm === "banner" || fm === "caption") {
-    const txt = captionText(code), fs = +S.capSize, avail = L.W * 0.9;
-    const fit = captionFit(L.W, code) < 1 ? ` textLength="${fx(avail)}" lengthAdjust="spacingAndGlyphs"` : "";
+    const lines = captionLines(code), fs = +S.capSize, avail = L.W * 0.9;
     const stencil = S.capFont === "stencil";   // the stencil font has one weight; asking for bold would smear it
     if (stencil && embedFont) parts.push(`<defs><style>@font-face{font-family:'QR Stencil';src:url(data:font/ttf;base64,${stencilBase64()}) format('truetype')}</style></defs>`);
-    parts.push(`<text x="${fx(L.W / 2)}" y="${fx(L.capY)}" fill="${S.capColor}" font-family="${escXml(FONTS[S.capFont] || FONTS.sans)}" font-weight="${stencil ? 400 : 700}" font-size="${fx(fs)}" letter-spacing="${fx(fs * 0.1)}" text-anchor="middle" dominant-baseline="central"${fit}>${escXml(txt)}</text>`);
+    lines.forEach((line, i) => {
+      const fit = lineFit(L.W, line) < 1 ? ` textLength="${fx(avail)}" lengthAdjust="spacingAndGlyphs"` : "";
+      parts.push(`<text x="${fx(L.W / 2)}" y="${fx(L.capY + lineOffset(i, lines.length))}" fill="${S.capColor}" font-family="${escXml(FONTS[S.capFont] || FONTS.sans)}" font-weight="${stencil ? 400 : 700}" font-size="${fx(fs)}" letter-spacing="${fx(fs * 0.1)}" text-anchor="middle" dominant-baseline="central"${fit}>${escXml(line)}</text>`);
+    });
   }
   parts.push(`<g transform="translate(${fx(L.ox)} ${fx(L.oy)})">`);
   if (grad) parts.push(`<defs>${gradientDef(n, gid)}</defs>`);
@@ -1354,7 +1362,12 @@ $("codeName").addEventListener("input", (e) => {
   e.target.placeholder = c.named ? "" : c.name;
   buildTabs(); render();
 });
-$("codeCaption").addEventListener("input", (e) => { activeCode().caption = e.target.value; render(); });
+// a caption box takes two lines at most: Enter starts the second line and no more, and pasted text is trimmed to fit
+function captionBox(el, set) {
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && el.value.includes("\n")) e.preventDefault(); });
+  el.addEventListener("input", () => { const v = clampCaption(el.value); if (v !== el.value) el.value = v; set(v); });
+}
+captionBox($("codeCaption"), (v) => { activeCode().caption = v; render(); });
 function buildFields() {
   const c = activeCode();
   for (const b of [...$("typeChips").children, ...$("typeChips2").children]) b.setAttribute("aria-pressed", String(b.dataset.v === c.type));
@@ -1436,7 +1449,7 @@ segment("fillMode", [["solid", "Solid"], ["gradient", "Gradient"]], () => S.fill
 shapePicker("gradDir", GRAD_DIRS.map(([k, label]) => [k, label, `<i class="swatch" data-dir="${k}"></i>`]), () => S.gradDir, (v) => S.gradDir = v);
 segment("ecl", Object.keys(ECC).map((l) => [l, l, "~" + ECC[l].pct + "%"]), () => S.ecl, (v) => S.ecl = v);
 segment("logoShape", [["square", "Square"], ["circle", "Circle"]], () => S.logoShape, (v) => S.logoShape = v);
-segment("frame", [["none", "None"], ["border", "Border"], ["banner", "Border + label"], ["caption", "Caption only"]], () => S.frame, (v) => {
+segment("frame", [["none", "None"], ["border", "Border"], ["banner", "Border + caption"], ["caption", "Caption only"]], () => S.frame, (v) => {
   S.frame = v;
   if (v === "caption" && S.capColor.toLowerCase() === S.bg.toLowerCase()) S.capColor = S.fg;
   if (v === "banner" && S.capColor.toLowerCase() === S.frameColor.toLowerCase()) S.capColor = S.bg;
@@ -1477,7 +1490,7 @@ const rangeSyncs = [
   bindRange("quiet", "quiet", (v) => v + " mod")
 ];
 $("caption").value = S.caption;
-$("caption").addEventListener("input", (e) => { S.caption = e.target.value; render(); });
+captionBox($("caption"), (v) => { S.caption = v; render(); });
 $("capFont").value = S.capFont;
 $("capFont").addEventListener("change", (e) => { S.capFont = e.target.value; render(); });
 // the stencil font loads the first time a caption uses it; the page draws again once it's in
@@ -1860,7 +1873,7 @@ function render() {
   $("frameColorField").hidden = !(S.frame === "border" || S.frame === "banner");
   const capOn = S.frame === "banner" || S.frame === "caption";
   $("captionRow").hidden = !capOn; $("captionRow2").hidden = !capOn; $("capColorField").hidden = !capOn;
-  $("frameHint").textContent = { none: "None", border: "Border", banner: "Border + label", caption: "Caption" }[S.frame];
+  $("frameHint").textContent = { none: "None", border: "Border", banner: "Border + caption", caption: "Caption" }[S.frame];
   $("dpiField").hidden = S.unit === "px";
   $("eye").disabled = $("eyeText").disabled = S.eyeSame;
   $("eyeSame").checked = S.eyeSame; $("transparent").checked = S.transparent;
@@ -1936,7 +1949,8 @@ function updateMeta(Q) {
   if (Q && (fm === "banner" || fm === "caption")) {
     const capBg = fm === "banner" ? S.frameColor : (S.transparent ? "#ffffff" : S.bg), cc = Math.floor(contrast(S.capColor, capBg) * 10) / 10;
     if (cc < 3) capWarn.push({ level: "warn", text: `The caption is hard to read: its color has only ${cc.toFixed(1)}:1 contrast with the ${fm === "banner" ? "frame" : "background"} behind it.` });
-    if (captionFit(layout(Q.n).W) < 0.75) capWarn.push({ level: "warn", text: "The caption is squeezed to fit the width. Shorten it or lower the caption size." });
+    if (captionFit(layout(Q.n).W) < 0.75) capWarn.push({ level: "warn", text: "The caption is squeezed to fit the width. " +
+      (captionLines().length < 2 ? "Shorten it, split it over two lines (Enter starts the second), or lower the caption size." : "Shorten it or lower the caption size.") });
   }
   fillWarnList($("captionWarn"), capWarn);
   const ms = Q ? moduleSizeCheck(Q) : null;
@@ -2273,7 +2287,7 @@ function cleanProject(src) {
   pick("minVersion", (v) => Number.isInteger(v) && v >= 0 && v <= 40);
   pick("size", (v) => isNum(v) && v > 0 && v <= 100000);
   pick("dpi", (v) => Number.isInteger(v) && v >= 72 && v <= 1200);
-  pick("caption", (v) => typeof v === "string" && v.length <= 40);
+  if (typeof src.caption === "string") out.caption = clampCaption(src.caption);
   pick("logoFrac", (v) => v === null || (isNum(v) && v > 0 && v <= 1));
   // an uploaded logo, read as base64 data, which has nothing in it that could end the attribute it sits in
   pick("logo", (v) => v === null || (typeof v === "string" && v.length < 8e6 && /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/.test(v)));
@@ -2291,7 +2305,7 @@ function cleanProject(src) {
       }
     }
     const name = typeof c.name === "string" && c.name.trim() ? c.name.trim().slice(0, 40) : TYPES[c.type].label;
-    return { name, named: c.named === true, type: c.type, fields, caption: typeof c.caption === "string" ? c.caption.slice(0, 40) : "" };
+    return { name, named: c.named === true, type: c.type, fields, caption: typeof c.caption === "string" ? clampCaption(c.caption) : "" };
   });
   if (!out.codes.length) return null;
   out.active = Number.isInteger(src.active) ? Math.min(Math.max(src.active, 0), out.codes.length - 1) : 0;
@@ -2353,7 +2367,7 @@ function monoCodeSvg(Q) {
   for (const k in mono) { keep[k] = S[k]; S[k] = mono[k]; }
   try { return buildSVG(Q, false, "dxfmono"); } finally { Object.assign(S, keep); }
 }
-// The shared outline, in modules: the code box (with the caption band under or over it, if included) inside the border
+// The shared outline, in modules: the code box (with the caption band under or over it, if the design has a caption) inside the border
 // that holds the holes. The corners are rounded around the corner holes. The module size is the one the design is set to.
 function pieceLayout(Q, opts) {
   const code = Q.code || activeCode(), modMm = physical() / layout(Q.n, code).W, keep = S.frame;
@@ -2364,20 +2378,22 @@ function pieceLayout(Q, opts) {
   return { code, C, W, H, band, d, r: c, modMm, caption: C.capY != null,
     holes: [[c, c], [W - c, c], [c, H - c], [W - c, H - c], [c, H / 2], [W - c, H / 2]] };
 }
-// the caption's letters in the design's caption font, where the design draws its caption
+// the caption's letters in the design's caption font, each line where the design draws it
 async function drawCaptionCut(x, pl, P, sx, sy) {
-  const txt = captionText(pl.code), stencil = S.capFont === "stencil", fs = +S.capSize * P;
+  const lines = captionLines(pl.code), stencil = S.capFont === "stencil", fs = +S.capSize * P;
   if (stencil) await stencilFont();
-  x.save();
-  x.fillStyle = "#000000"; x.textAlign = "center"; x.textBaseline = "middle";
-  x.font = `${stencil ? 400 : 700} ${fs}px ${FONTS[S.capFont] || FONTS.sans}`;
-  if ("letterSpacing" in x) x.letterSpacing = `${fs * 0.1}px`;
-  // fitted like the design's caption: one estimated to run wide is set to exactly the width there is
-  const avail = pl.C.W * 0.9 * P, wide = x.measureText(txt).width;
-  x.translate(pl.C.W / 2 * P + sx, pl.C.capY * P + sy);
-  if (captionFit(pl.C.W, pl.code) < 1) x.scale(avail / wide, 1);
-  x.fillText(txt, 0, 0);
-  x.restore();
+  lines.forEach((line, i) => {
+    x.save();
+    x.fillStyle = "#000000"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.font = `${stencil ? 400 : 700} ${fs}px ${FONTS[S.capFont] || FONTS.sans}`;
+    if ("letterSpacing" in x) x.letterSpacing = `${fs * 0.1}px`;
+    // fitted like the design's caption: a line estimated to run wide is set to exactly the width there is
+    const avail = pl.C.W * 0.9 * P, wide = x.measureText(line).width;
+    x.translate(pl.C.W / 2 * P + sx, (pl.C.capY + lineOffset(i, lines.length)) * P + sy);
+    if (lineFit(pl.C.W, line) < 1) x.scale(avail / wide, 1);
+    x.fillText(line, 0, 0);
+    x.restore();
+  });
 }
 // the dark pixels of a drawing: 1 where the laser cuts
 function inkOf(x, w, h) {
@@ -2386,12 +2402,12 @@ function inkOf(x, w, h) {
   return m;
 }
 // The caption, drawn on its own at up to four times the drawing's resolution: its letters are small next to the
-// modules, and traced from there their curves come out smooth. It covers a band one caption size above and below the
-// caption's middle; toMain turns its pixels into the main drawing's.
+// modules, and traced from there their curves come out smooth. It covers a band reaching one caption size past the
+// middles of its first and last lines; toMain turns its pixels into the main drawing's.
 async function captionCut(pl, P, sx, sy) {
-  const cs = +S.capSize, top = pl.C.capY - cs;
-  const k = Math.max(1, Math.min(4, Math.floor(Math.sqrt(DXF.maxPixels / 2 / (pl.C.W * 2 * cs)) / P)));
-  const Pc = P * k, w = Math.ceil(pl.C.W * Pc), h = Math.ceil(2 * cs * Pc), cv = document.createElement("canvas");
+  const cs = +S.capSize, half = cs - lineOffset(0, Math.max(1, captionLines(pl.code).length)), top = pl.C.capY - half;
+  const k = Math.max(1, Math.min(4, Math.floor(Math.sqrt(DXF.maxPixels / 2 / (pl.C.W * 2 * half)) / P)));
+  const Pc = P * k, w = Math.ceil(pl.C.W * Pc), h = Math.ceil(2 * half * Pc), cv = document.createElement("canvas");
   cv.width = w; cv.height = h;
   const x = cv.getContext("2d");
   x.fillStyle = "#ffffff"; x.fillRect(0, 0, w, h);
@@ -2687,7 +2703,7 @@ function syncHoleButtons() {
 }
 async function refreshDxf() {
   const run = ++dxfRun, Q = current;
-  const opts = { caption: $("dxfCaption").checked && !$("dxfCaption").disabled, holes: dxfChoice.holes };
+  const opts = { caption: ["banner", "caption"].includes(frameMode(Q.code)), holes: dxfChoice.holes };   // the design's caption, if it has one
   $("dxfSaveFront").disabled = $("dxfSaveBack").disabled = true; dxfLast = null;
   $("dxfPreviewFront").textContent = "Drawing the cut lines…"; $("dxfPreviewBack").textContent = "";
   $("dxfLegend").textContent = ""; $("dxfIssues").innerHTML = ""; $("dxfStatus").textContent = "";
@@ -2713,16 +2729,10 @@ async function refreshDxf() {
 }
 $("dxfOpen").addEventListener("click", () => {
   if (!current) return;
-  const hasCaption = ["banner", "caption"].includes(frameMode()) && !!captionText();
-  $("dxfCaption").disabled = !hasCaption;
-  if (!hasCaption) $("dxfCaption").checked = false;
-  $("dxfCaptionNote").hidden = hasCaption;
-  $("dxfCaptionNote").textContent = "This design has no caption. Add one under Frame & caption to include it.";
   syncHoleButtons();
   $("dxfDialog").showModal();
   refreshDxf();
 });
-$("dxfCaption").addEventListener("change", refreshDxf);
 const closeDxf = () => { dxfRun++; $("dxfDialog").close(); };
 $("dxfCancel").addEventListener("click", closeDxf);
 $("dxfClose").addEventListener("click", closeDxf);
@@ -2737,7 +2747,7 @@ for (const [id, which] of [["dxfSaveFront", "front"], ["dxfSaveBack", "back"]]) 
 window.__qr = { get state() { return S; }, get current() { return current; }, buildSVG, buildPayload, render, logoLimits, logoLoad, codeLayout, functionMask, ECC, RS_BLOCKS,
   MODULE_STYLES, EYE_FRAMES, EYE_CENTERS, STYLE_EYES, modulesPath, styleIcon, frameIcon, centerIcon,
   PLATFORMS, TYPES, activeCode, buildAll, buildZip, selectCode, addCodes, removeCode, fileBase, exportSVG, get built() { return built; },
-  centerKey, dxfToSvg, cutFront, pieceLayout, traceLoops, fallOut, dxfResult, buildDxf, DXF, stencilFont, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W) };
+  centerKey, cleanProject, dxfToSvg, cutFront, pieceLayout, traceLoops, fallOut, dxfResult, buildDxf, DXF, stencilFont, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W) };
 
 buildTabs();
 buildFields();

@@ -12,17 +12,17 @@ A single-page QR code generator for print, screens and laser cutting.
   - **Content types:** web links, text, email, phone, SMS, Wi-Fi, contacts, events and locations, plus social and payment profiles (Instagram, TikTok, Facebook, X, YouTube, LinkedIn, WhatsApp, Venmo, Cash App and PayPal) from just a username.
   - **Style:** a new page starts with black square modules at full size and solid square corner eyes. The eye center follows the eye frame's shape unless you tick **Use a different style for the eye center**.
   - **Logos:** PNG, JPG, SVG or DXF. A DXF logo's closed outlines are filled black, and inner outlines stay holes. Its lines, arcs, circles, ellipses, polylines (curved segments too), splines and blocks are read, and pieces that meet end to end are joined into closed shapes. Open lines, text and hatch fills can't be used.
+  - **Captions:** **Caption only** puts the caption under or over the code, and **Border + caption** puts it in a band of the border. A caption has one or two lines (Enter starts the second), up to 40 characters each; a line that runs long is squeezed to fit the width.
   - **Caption fonts:** Sans, Bold sans, Serif, Monospace and **Bold stencil**. Bold stencil has a gap only where a letter encloses a counter, so the middles of letters stay attached when the caption is cut out, and letters like C and S stay whole. The gaps follow how each letter is built: the bowls of B, D, P, R, a, b, d, p and q come away from their stems along the stem's edge, the crossbar of the A comes away from its leg along the leg, and round counters like those of O, 0 and 8 get a slit across the middle. Downloaded SVGs and PNGs carry the font with them.
   - **DXF for laser cutting:** **DXF for laser cutting…** saves the selected code as two pieces, each its own DXF with cut lines only (no colors or fills). It isn't one of the regular downloads.
     - The **front** has a closed outline around every dark part, so those parts are cut out. The **backing** goes behind it and shows through the cuts.
     - Both pieces share one outline: the code at the size you set (in millimeters, or inches if you set inches), inside a border with rounded corners. The border holds six mounting holes, one in each corner and one on each side. It's three hole widths wide, with each hole in its middle. The frame is never included.
+    - If the design has a caption, the front cuts it too, in the design's caption font, so you add or remove it under Frame & caption. Where a letter's middle would fall out, like the inside of an O or an A, the preview shows it in red; choose Bold stencil as the caption font to keep the middles attached.
 
-    Before saving, you choose:
-    - **Include the caption:** cuts the caption into the front in the design's caption font. Where a letter's middle would fall out, like the inside of an O or an A, the preview shows it in red; choose Bold stencil as the caption font to keep the middles attached.
-    - **Mounting holes:**
-      - **Small:** 0.135", for 1/8" rivets, #4 fasteners, or M3 fasteners
-      - **Medium:** 0.1975", for 3/16" rivets, #8 fasteners, or M5 fasteners
-      - **Large:** 0.260", for 1/4" rivets, 1/4" fasteners, or M6 fasteners
+    Before saving, you choose the size of the mounting holes:
+    - **Small:** 0.135", for 1/8" rivets, #4 fasteners, or M3 fasteners
+    - **Medium:** 0.1975", for 3/16" rivets, #8 fasteners, or M5 fasteners
+    - **Large:** 0.260", for 1/4" rivets, 1/4" fasteners, or M6 fasteners
 
     Previews of both pieces then show what gets cut out, what would fall out of the front (in red) and what hangs on strips of material under 0.5 mm wide (in orange). Warnings name the cause:
     - solid eye frames, which are closed rings that free the square inside; the dialog suggests Separate modules under Eye frame construction, with the module size below 100%, so the frames are made of modules with material between them
