@@ -12,13 +12,13 @@ A single-page QR code generator for print, screens and laser cutting.
   - **Content types:** web links, text, email, phone, SMS, Wi-Fi, contacts, events and locations, plus social and payment profiles (Instagram, TikTok, Facebook, X, YouTube, LinkedIn, WhatsApp, Venmo, Cash App and PayPal) from just a username.
   - **Style:** a new page starts with black square modules at full size and solid square corner eyes. The eye center follows the eye frame's shape unless you tick **Use a different style for the eye center**.
   - **Logos:** PNG, JPG, SVG or DXF. A DXF logo's closed outlines are filled black, and inner outlines stay holes. Its lines, arcs, circles, ellipses, polylines (curved segments too), splines and blocks are read, and pieces that meet end to end are joined into closed shapes. Open lines, text and hatch fills can't be used.
-  - **Caption fonts:** Sans, Bold sans, Serif, Monospace and **Stencil** (Allerta Stencil), whose letters have gaps that keep their insides attached when they're cut out. Downloaded SVGs and PNGs carry the stencil font with them.
+  - **Caption fonts:** Sans, Bold sans, Serif, Monospace and **Bold stencil**. Bold stencil has a gap only where a letter encloses a counter (A, B, D, O, P, Q, R, a, b, d, e, g, o, p, q, 0, 6, 8, 9 and a few symbols), so the middles of letters stay attached when the caption is cut out, and letters like C and S stay whole. Downloaded SVGs and PNGs carry the font with them.
   - **DXF for laser cutting:** **DXF for laser cutting…** saves the selected code as two pieces, each its own DXF with cut lines only (no colors or fills). It isn't one of the regular downloads.
     - The **front** has a closed outline around every dark part, so those parts are cut out. The **backing** goes behind it and shows through the cuts.
     - Both pieces share one outline: the code at the size you set (in millimeters, or inches if you set inches), inside a border with rounded corners. The border holds six mounting holes, one in each corner and one on each side. It's three hole widths wide, with each hole in its middle. The frame is never included.
 
     Before saving, you choose:
-    - **Include the caption:** cuts the caption into the front in the stencil font, whatever font the design uses, so the insides of letters stay attached. Choose Stencil as the caption font to make the SVG and PNG match.
+    - **Include the caption:** cuts the caption into the front in the design's caption font. Where a letter's middle would fall out, like the inside of an O or an A, the preview shows it in red; choose Bold stencil as the caption font to keep the middles attached.
     - **Add bridges to the eye frames** (solid eye frames only): four thin bridges across each eye frame keep the square inside it attached. They sit off the eye's middle row and column and off its diagonals, where scanners measure the eyes.
     - **Mounting holes:**
       - **Small:** 0.135", for 1/8" rivets, #4 fasteners, or M3 fasteners
@@ -33,6 +33,7 @@ A single-page QR code generator for print, screens and laser cutting.
     - a logo that's a bitmap rather than a vector
 
     Each DXF is R12, with closed polylines and circles on the layers OUTLINE, HOLES, QR, LOGO and CAPTION.
+- `tools/make-stencil-font.py`: makes the Bold stencil caption font from Archivo Black. It needs Python with fonttools and skia-pathops.
 - `tests/scan-matrix.html`: the scan test harness. It renders codes with the generator, degrades them like phone photos (fewer pixels, blur, noise, dim light, tilt, glare) and reads them with two decoders, jsQR and ZXing.
 
 ## Running the scan tests
@@ -60,4 +61,4 @@ MIT. See [LICENSE](LICENSE).
 
 `index.html` includes two open-source libraries so it works offline: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) and [JSZip](https://github.com/Stuk/jszip) (used under MIT; it includes pako, also MIT). Their license notices are in `index.html`, at the top of each one.
 
-It also includes the font [Allerta Stencil](https://fonts.google.com/specimen/Allerta+Stencil) by Matt McInerney, used for the Stencil caption font and for captions cut in the DXF export, under the SIL Open Font License 1.1. Its license is in `index.html`, next to the font.
+It also includes QR Stencil, the Bold stencil caption font, made from the font [Archivo Black](https://github.com/Omnibus-Type/ArchivoBlack) by Omnibus-Type: trimmed to Latin letters, with a gap cut only where a letter encloses a counter. `tools/make-stencil-font.py` makes it. Both fonts are under the SIL Open Font License 1.1, which is in `index.html`, next to the font.
