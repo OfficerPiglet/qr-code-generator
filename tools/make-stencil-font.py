@@ -1,12 +1,16 @@
 """Makes QR Stencil, the page's Bold stencil caption font, from Archivo Black.
 
 A stencil needs a bridge wherever a letter encloses a counter (the middle of an O, A or e), or that middle falls out
-when the letter is cut from a sheet. This script opens each counter with one gap that follows how the letter is built,
+when the letter is cut from a sheet. This script opens each counter with gaps that follow how the letter is built,
 and leaves every other letter whole, so C and S get no gaps:
-  - a bowl comes away from its stem along the stem's inner edge, the whole way: B D P R Þ Ð, b p þ, a d q ª
+  - a bowl comes away from its stem along the stem's inner edge, the whole way: B D P R Þ Ð, b p þ, a d q g ª
   - the crossbar of an A (and of the A in Æ) comes away from the right leg, along the leg
-  - the crossbar of an e comes away from the right side of its bowl
-  - round counters with no stem to follow (O Q 0 o 6 8 9 g and others) get a slit across the middle
+  - the crossbar of an e comes away from the left side of its bowl, along the bowl's curve
+  - O o 0 6 8 9 are cut through the middle of the counter, top and bottom
+  - Q is cut through the top, and along its tail through the bottom
+  - the 4 gets a full-height stem, and the rest comes away from it along its edge: at the top and at the crossbar
+  - g becomes a single-story g: the q with a hooked tail, built from the font's own q and j
+  - any other counter (in @, %, Ø and the like) gets a slit across its middle
 
 The font is trimmed to Latin letters, its hinting is dropped (the new outlines would break it), and it is renamed
 QR Stencil, as the SIL Open Font License asks of modified versions. Archivo Black is by Omnibus-Type, under that license:
@@ -32,14 +36,22 @@ sys.stdout.reconfigure(encoding="utf-8")
 src, out = sys.argv[1], sys.argv[2]
 GAP_EM = float(sys.argv[3]) if len(sys.argv) > 3 else 0.06
 
-# How each letter opens, by the letter it's built on (accented letters follow theirs): the side of the counter whose
-# straight edge the gap runs along, and which way the gap runs from the counter to get out of the letter.
-SEAMS = {
-    "A": ("leg", "down"), "Æ": ("leg", "down"),
-    "B": ("left", "both"), "D": ("left", "both"), "Ð": ("left", "both"), "P": ("left", "both"), "R": ("left", "both"),
-    "Þ": ("left", "both"), "b": ("left", "both"), "p": ("left", "both"), "þ": ("left", "both"),
-    "a": ("right", "both"), "d": ("right", "both"), "q": ("right", "both"), "ª": ("right", "both"),
-    "e": ("eye", "down"),
+# How each letter is built and opened, by the letter it's built on (accented letters follow theirs):
+#   ("build", what)               reshape the letter first
+#   ("seam", side, way)           a gap along the counter's straight edge on that side (left, right, or the leg of an A),
+#                                 running down, or both ways, until it is out of the letter
+#   ("through",) / ("up",)        a vertical gap through the middle of the counter, both ways or only up
+#   ("tail",)                     a gap along the outer edge of the Q's tail, from the counter down and out
+#   ("eye",)                      the e's curved gap at the left end of its crossbar
+PLANS = {
+    "A": [("seam", "leg", "down")], "Æ": [("seam", "leg", "down")],
+    **{ch: [("seam", "left", "both")] for ch in "BDÐPRÞbpþ"},
+    **{ch: [("seam", "right", "both")] for ch in "adqª"},
+    "g": [("build", "single-story g"), ("seam", "right", "both")],
+    "4": [("build", "closed 4"), ("seam", "right", "both")],
+    **{ch: [("through",)] for ch in "Oo0689"},
+    "Q": [("up",), ("tail",)],
+    "e": [("eye",)],
 }
 
 # Google Fonts' "latin" subset: what a caption is likely to use
@@ -75,6 +87,35 @@ def to_path(name):
     gset[name].draw(p.getPen(glyphSet=gset))
     p.simplify(fix_winding=True)
     return p
+
+
+def rect(x0, y0, x1, y1):
+    r = pathops.Path()
+    pen = r.getPen()
+    pen.moveTo((x0, y0)); pen.lineTo((x1, y0)); pen.lineTo((x1, y1)); pen.lineTo((x0, y1)); pen.closePath()
+    return r
+
+
+def polygon(pts):
+    r = pathops.Path()
+    pen = r.getPen()
+    pen.moveTo(pts[0])
+    for p in pts[1:]:
+        pen.lineTo(p)
+    pen.closePath()
+    return r
+
+
+def mapped(path, fn):
+    """a copy of a path with every point moved by fn"""
+    rec = RecordingPen()
+    path.draw(rec)
+    r = pathops.Path()
+    pen = r.getPen()
+    for op, args in rec.value:
+        getattr(pen, op)(*[None if a is None else fn(a) for a in args])
+    r.simplify(fix_winding=True)
+    return r
 
 
 def contours_of(path, steps=12):
@@ -145,6 +186,11 @@ def counters_of(contours):
     return [c for i, c in enumerate(contours) if sum(1 for j, o in enumerate(contours) if j != i and inside(c["poly"][0], o["poly"])) % 2 == 1]
 
 
+def ink_at(pt, contours):
+    """whether a point is inside the letter's strokes: inside an odd number of its contours"""
+    return sum(1 for c in contours if inside(pt, c["poly"])) % 2 == 1
+
+
 def hits_along(contours, q0, d):
     """where the line q0 + t·d crosses the outlines, as values of t in order"""
     ts = []
@@ -180,13 +226,34 @@ def way_out(contours, counters, q0, d, sign):
 
 def strip(p0, d, n, t0, t1, gw):
     """the band from p0 + t0·d to p0 + t1·d, gw wide toward n"""
-    r = pathops.Path()
-    pen = r.getPen()
     a = (p0[0] + t0 * d[0], p0[1] + t0 * d[1])
     b = (p0[0] + t1 * d[0], p0[1] + t1 * d[1])
-    pen.moveTo(a); pen.lineTo(b); pen.lineTo((b[0] + gw * n[0], b[1] + gw * n[1])); pen.lineTo((a[0] + gw * n[0], a[1] + gw * n[1]))
-    pen.closePath()
-    return r
+    return polygon([a, b, (b[0] + gw * n[0], b[1] + gw * n[1]), (a[0] + gw * n[0], a[1] + gw * n[1])])
+
+
+def run_band(contours, counters, m, d, n, gw, signs):
+    """How far a band gw wide along m + t·d, on the n side, must run from m (inside a counter) each way in signs to come
+    out into the open past the last stroke it crosses, without reaching into the next stroke: (t_down, t_up)."""
+    ends = {}
+    for sign in signs:
+        leaves, limits = [], []
+        # a few units in from the edge, since a stem's edge can sit a unit or two off the counter's edge beside it (the
+        # q's does), and a line run down inside the stem would carry the gap on through everything below
+        for o in (min(3.0, gw / 4), gw / 2, gw - 0.5):
+            r = way_out(contours, counters, (m[0] + o * n[0], m[1] + o * n[1]), d, sign)
+            if r is None:
+                return None
+            leaves.append(r[0])
+            if r[1] is not None:
+                limits.append(r[1])
+        last = max(leaves, key=lambda t: t * sign)
+        far = last + sign * upm * 0.02
+        if limits:
+            near_limit = min(limits, key=lambda t: t * sign)
+            if (far - near_limit) * sign >= 0:
+                far = last + sign * min(upm * 0.02, abs(near_limit - last) / 2)
+        ends[sign] = far
+    return ends.get(-1, 0.0), ends.get(1, 0.0)
 
 
 def seam_gap(contours, counters, counter, side, direction):
@@ -226,25 +293,10 @@ def seam_gap(contours, counters, counter, side, direction):
     n = (-d[1], d[0])
     if not inside((m[0] + 2 * n[0], m[1] + 2 * n[1]), counter["poly"]):
         n = (d[1], -d[0])
-    ends = {}
-    for sign in ((1, -1) if direction == "both" else (-1,)):
-        leaves, limits = [], []
-        for o in (0.5, GAP / 2, GAP - 0.5):
-            q0 = (m[0] + o * n[0], m[1] + o * n[1])
-            r = way_out(contours, counters, q0, d, sign)
-            if r is None:
-                return None
-            leaves.append(r[0])
-            if r[1] is not None:
-                limits.append(r[1])
-        far = max(leaves, key=lambda t: t * sign) + sign * upm * 0.02
-        if limits:
-            # never on into the next stroke out there
-            near_limit = min(limits, key=lambda t: t * sign)
-            if (far - near_limit) * sign >= 0:
-                far = max(leaves, key=lambda t: t * sign) + sign * min(upm * 0.02, abs(near_limit - max(leaves, key=lambda t: t * sign)) / 2)
-        ends[sign] = far
-    t_up, t_down = ends.get(1, 0.0), ends.get(-1, 0.0)
+    ends = run_band(contours, counters, m, d, n, GAP, (1, -1) if direction == "both" else (-1,))
+    if ends is None:
+        return None
+    t_down, t_up = ends
     # The stem keeps a clean, straight edge along the gap: the small notches the font has where strokes join (ink
     # traps) are filled in on the stem's side, as far along as the stem itself goes.
     fill = None
@@ -255,18 +307,115 @@ def seam_gap(contours, counters, counter, side, direction):
         if above and below:
             lo, hi = max(t_down, max(below)), min(t_up, min(above))
             if hi > lo:
-                fill = strip((m[0] - TRAP * n[0], m[1] - TRAP * n[1]), d, n, lo, hi, TRAP)
+                fill = strip(q_stem, d, n, lo, hi, TRAP)
     return strip(m, d, n, t_down, t_up, GAP), fill, f"{side} seam along ({round(a[0])},{round(a[1])})-({round(b[0])},{round(b[1])})"
 
 
-def slit_gap(contours, counters, counter, right_end=False):
+def through_gap(contours, counters, counter, signs=(1, -1)):
+    """A vertical gap through the middle of the counter, up and down (or only up), on through the strokes around it until
+    it comes out into the open: an O splits into halves."""
+    xs = [p[0] for p in counter["poly"]]
+    lo, hi = min(xs), max(xs)
+    cx, gw = (lo + hi) / 2, min(GAP, (hi - lo) / 1.6)
+    ts = hits_along([counter], (cx, 0.0), (0.0, 1.0))
+    spans = [(ts[i], ts[i + 1]) for i in range(0, len(ts) - 1, 2)]
+    if not spans:
+        return None
+    y0, y1 = max(spans, key=lambda s: s[1] - s[0])
+    m, d, n = (cx - gw / 2, (y0 + y1) / 2), (0.0, 1.0), (1.0, 0.0)
+    ends = run_band(contours, counters, m, d, n, gw, signs)
+    if ends is None:
+        return None
+    return strip(m, d, n, ends[0], ends[1], gw), None, ("through" if len(signs) == 2 else "up") + f" at x {round(cx)}"
+
+
+def tail_gap(contours, counters, counter):
+    """A gap that carries on the line of the Q's tail: along the tail's outer edge, from the counter down through the
+    bowl and out beside the tail."""
+    bottom = min(p[1] for p in counter["poly"])
+    best = None
+    for c in contours:
+        if c in counters:
+            continue
+        for a, b in c["lines"]:
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            if math.hypot(dx, dy) < 0.1 * upm or not 0.4 * abs(dy) < abs(dx) < 2.5 * abs(dy) or max(a[1], b[1]) > bottom:
+                continue
+            mx = (a[0] + b[0]) / 2
+            if best is None or mx > best[0]:
+                best = (mx, a, b)
+    if best is None:
+        return None
+    _, a, b = best
+    length = math.hypot(b[0] - a[0], b[1] - a[1])
+    d = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+    if d[1] < 0:
+        d = (-d[0], -d[1])
+    mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    n = (d[1], -d[0])
+    if ink_at((mid[0] + 3 * n[0], mid[1] + 3 * n[1]), contours):
+        n = (-n[0], -n[1])   # the gap goes on the open side of the tail's edge, not into the tail
+    # from beside the tail, up along the edge's line until the whole gap is inside the counter
+    for t in range(0, int(2 * upm), 4):
+        if all(inside((mid[0] + t * d[0] + o * n[0], mid[1] + t * d[1] + o * n[1]), counter["poly"]) for o in (0.5, GAP / 2, GAP - 0.5)):
+            m = (mid[0] + (t + 4) * d[0], mid[1] + (t + 4) * d[1])
+            break
+    else:
+        return None
+    ends = run_band(contours, counters, m, d, n, GAP, (-1,))
+    if ends is None:
+        return None
+    return strip(m, d, n, ends[0], 0.0, GAP), None, f"tail seam along ({round(a[0])},{round(a[1])})-({round(b[0])},{round(b[1])})"
+
+
+def eye_gap(contours, counters, counter):
+    """The crossbar of an e comes away from the left side of the bowl, with a gap that follows the bowl's inner curve from
+    the eye down to the opening below the crossbar."""
+    flat = [(a, b) for a, b in counter["lines"] if abs(a[1] - b[1]) < 0.5 and abs(a[0] - b[0]) > 0.1 * upm]
+    if not flat:
+        return None
+    top = min(flat, key=lambda s: s[0][1])           # the eye's flat bottom is the top of the crossbar
+    p1 = min(top, key=lambda p: p[0])                  # its left end, where the bowl's inner curve begins
+    below = []
+    for c in contours:
+        if c in counters:
+            continue
+        for s, e in c["lines"]:
+            if abs(s[1] - e[1]) < 0.5 and 0 < p1[1] - s[1] < 0.3 * upm:
+                left = min(s, e, key=lambda p: p[0])
+                if abs(left[0] - p1[0]) < 0.05 * upm:
+                    below.append((p1[1] - s[1], left, c))
+    if not below:
+        return None
+    _, p2, outer = min(below, key=lambda x: x[0])     # the bottom of the crossbar, and its left end
+
+    def neighbour(poly, p, up):
+        i = min(range(len(poly)), key=lambda k: math.hypot(poly[k][0] - p[0], poly[k][1] - p[1]))
+        cands = [poly[(i - 1) % len(poly)], poly[(i + 1) % len(poly)]]
+        return max(cands, key=lambda q: q[1]) if up else min(cands, key=lambda q: q[1])
+
+    unit = lambda v: (v[0] / math.hypot(*v), v[1] / math.hypot(*v))
+    v1 = neighbour(counter["poly"], p1, up=True)       # the bowl's curve going on up from p1
+    v2 = neighbour(outer["poly"], p2, up=False)        # and coming up to p2 from below
+    t1, t2 = unit((v1[0] - p1[0], v1[1] - p1[1])), unit((p2[0] - v2[0], p2[1] - v2[1]))
+    span = math.hypot(p1[0] - p2[0], p1[1] - p2[1])
+
+    def curve(s):   # a smooth curve from p2 up to p1 that leaves and arrives along the bowl's own curve
+        h00, h10, h01, h11 = 2 * s ** 3 - 3 * s ** 2 + 1, s ** 3 - 2 * s ** 2 + s, -2 * s ** 3 + 3 * s ** 2, s ** 3 - s ** 2
+        return tuple(h00 * p2[k] + h10 * span * t2[k] + h01 * p1[k] + h11 * span * t1[k] for k in (0, 1))
+
+    edge = [(p2[0] - 2 * t2[0], p2[1] - 2 * t2[1])] + [curve(i / 16) for i in range(17)] + [(p1[0] + 2 * t1[0], p1[1] + 2 * t1[1])]
+    band = polygon(edge + [(x + GAP, y) for x, y in reversed(edge)])
+    return band, None, f"eye curve from ({round(p2[0])},{round(p2[1])}) to ({round(p1[0])},{round(p1[1])})"
+
+
+def slit_gap(contours, counters, counter):
     """A slit across the middle of the counter, through the thinnest stroke out to the open, preferring a vertical slit
-    on top. With right_end, a vertical slit downward at the counter's right end (the crossbar of an e)."""
-    polys_counters = [c["poly"] for c in counters]
+    on top: for counters no rule covers."""
     xs, ys = [p[0] for p in counter["poly"]], [p[1] for p in counter["poly"]]
-    for middle in ((0.05, 0.2, 0.5) if not right_end else (0.5,)):
+    for middle in (0.05, 0.2, 0.5):
         best = None
-        for axis in ((0, 1) if not right_end else (0,)):
+        for axis in (0, 1):
             lo, hi = (min(xs), max(xs)) if axis == 0 else (min(ys), max(ys))
             span, centre = hi - lo, (lo + hi) / 2
             gw = min(GAP, span / 1.6)   # small counters (the ring of Å, the R in ®) get a narrower gap
@@ -277,7 +426,7 @@ def slit_gap(contours, counters, counter, right_end=False):
                 c = lo + gw / 2 + (span - gw) * i / 40
                 if abs(c - centre) > span * middle:
                     continue
-                for sign in ((1, -1) if not right_end else (-1,)):
+                for sign in (1, -1):
                     runs = []
                     for off in (-gw / 2, 0, gw / 2):
                         at = c + off
@@ -310,10 +459,7 @@ def slit_gap(contours, counters, counter, right_end=False):
                     if limits and (far + sign * 2 - min(limits, key=lambda t: t * sign)) * sign >= 0:
                         continue
                     near = min((r[0] + r[1] for r in runs), key=lambda t: t * sign)
-                    if right_end:
-                        score = -c
-                    else:
-                        score = thick * (1 if axis == 0 else 1.15) + abs(c - centre) / max(span, 1) * thick * 0.25 + (0 if sign > 0 else thick * 0.08)
+                    score = thick * (1 if axis == 0 else 1.15) + abs(c - centre) / max(span, 1) * thick * 0.25 + (0 if sign > 0 else thick * 0.08)
                     if best is None or score < best[0]:
                         pad = upm * 0.02
                         out_end = far + sign * pad
@@ -331,48 +477,127 @@ def slit_gap(contours, counters, counter, right_end=False):
     return None
 
 
+def stem_of(path):
+    """the left and right edges of the letter's main upright stroke: its longest straight vertical edge, and the one
+    across from it that runs alongside it"""
+    edges = []
+    for c in contours_of(path):
+        for a, b in c["lines"]:
+            if abs(a[0] - b[0]) < 0.5 and abs(a[1] - b[1]) > 1:
+                edges.append((a[0], min(a[1], b[1]), max(a[1], b[1])))
+    edges.sort(key=lambda e: e[1] - e[2])
+    if not edges:
+        return None
+    x, y0, y1 = edges[0]
+    for ex, ey0, ey1 in edges[1:]:
+        overlap = min(y1, ey1) - max(y0, ey0)
+        if abs(ex - x) > 0.05 * upm and overlap > 0.5 * (ey1 - ey0):
+            return (min(x, ex), max(x, ex), (ey0, ey1) if ex < x else (y0, y1))
+    return None
+
+
+def closed_four(path):
+    """The 4 with its stem run straight up to the top: one upright bar that the diagonal meets"""
+    stem = stem_of(path)
+    if stem is None:
+        return path
+    left, right, (left_y0, _) = stem
+    r = pathops.op(path, rect(left, left_y0, right, path.bounds[3]), pathops.PathOp.UNION)
+    r.simplify(fix_winding=True)
+    return r
+
+
+def single_story_g(q, j):
+    """A single-story g, like the q with a hooked tail: the q's bowl and stem above the baseline, and the j's hook below
+    it, moved under the q's stem and drawn out to reach a quarter of the way in under the bowl"""
+    qs, js = stem_of(q), stem_of(j)
+    if qs is None or js is None or abs((qs[1] - qs[0]) - (js[1] - js[0])) > 2:
+        return None
+    ql, qr, jl = qs[0], qs[1], js[0]
+    dx = ql - jl
+    reach = q.bounds[0] + 0.25 * (ql - q.bounds[0])
+    k = (ql - reach) / (ql - (j.bounds[0] + dx))
+
+    def move(p):
+        x = p[0] + dx
+        return (ql - (ql - x) * k if x < ql else x, p[1])
+
+    top = pathops.op(q, rect(ql - 1, -2 * upm, qr + 1, 0), pathops.PathOp.DIFFERENCE)   # the q without its descender
+    hook = mapped(pathops.op(j, rect(-2 * upm, -2 * upm, 2 * upm, 2), pathops.PathOp.INTERSECTION), move)
+    g = pathops.op(top, hook, pathops.PathOp.UNION)
+    g.simplify(fix_winding=True)
+    return g
+
+
 def base_letter(name, chars):
     for ch in chars.get(name, []):
         base = unicodedata.normalize("NFD", ch)[0]
-        if base in SEAMS:
+        if base in PLANS:
             return base
     return None
 
 
-# 2. Open each counter, one at a time, until none is left. Composite glyphs (accented letters built from parts) take
-# the gaps of their parts.
+# 2. Build and open the letters. The planned gaps are all worked out on the letter as built; anything still enclosed
+# afterwards (the ring of Å, say) gets a slit across its middle. Composite glyphs (accented letters built from parts)
+# take the gaps of their parts.
 cmap, chars = font.getBestCmap(), {}
 for u, gname in cmap.items():
     chars.setdefault(gname, []).append(chr(u))
+originals = {n: to_path(n) for n in ("q", "j") if n in glyf}
 report = {}
 for name in font.getGlyphOrder():
     g = glyf[name]
     if name == ".notdef" or g.isComposite() or g.numberOfContours <= 0:
         continue
+    plan = PLANS.get(base_letter(name, chars), [])
     path = to_path(name)
-    if not counters_of(contours_of(path)):
+    builds = [s for s in plan if s[0] == "build"]
+    if not builds and not counters_of(contours_of(path)):
         continue
-    plan = SEAMS.get(base_letter(name, chars))
     cuts = []
+    for s in builds:
+        built = closed_four(path) if s[1] == "closed 4" else single_story_g(originals["q"], originals["j"])
+        if built is not None:
+            path = built
+            cuts.append(s[1])
+    contours = contours_of(path)
+    counters = counters_of(contours)
+    planned = []
+    if counters:
+        counter = max(counters, key=lambda c: abs(area(c["poly"])))
+        for s in plan:
+            gap = None
+            if s[0] == "seam":
+                gap = seam_gap(contours, counters, counter, s[1], s[2])
+            elif s[0] in ("through", "up"):
+                gap = through_gap(contours, counters, counter, (1, -1) if s[0] == "through" else (1,))
+            elif s[0] == "tail":
+                gap = tail_gap(contours, counters, counter)
+            elif s[0] == "eye":
+                gap = eye_gap(contours, counters, counter)
+            else:
+                continue
+            if gap is None:
+                cuts.append(f"{' '.join(s)}: no way found")
+            else:
+                planned.append(gap)
+    for gap in planned:
+        path = pathops.op(path, gap[0], pathops.PathOp.DIFFERENCE)
+        if gap[1] is not None:
+            path = pathops.op(path, gap[1], pathops.PathOp.UNION)
+        path.simplify(fix_winding=True)
+        cuts.append(gap[2])
     for _ in range(8):
         contours = contours_of(path)
         counters = counters_of(contours)
         if not counters:
             break
         counter = max(counters, key=lambda c: abs(area(c["poly"])))
-        gap = None
-        if plan and plan[0] == "eye":
-            gap = slit_gap(contours, counters, counter, right_end=True)
-        elif plan:
-            gap = seam_gap(contours, counters, counter, *plan)
-        if gap is None:
-            gap = slit_gap(contours, counters, counter)
+        gap = slit_gap(contours, counters, counter)
         if gap is None:
             cuts.append("no way out found")
             break
         path = pathops.op(path, gap[0], pathops.PathOp.DIFFERENCE)
-        if gap[1] is not None:
-            path = pathops.op(path, gap[1], pathops.PathOp.UNION)
         path.simplify(fix_winding=True)
         cuts.append(gap[2])
     pen = TTGlyphPen(None)
@@ -395,8 +620,8 @@ for nid, text in ((1, "QR Stencil"), (2, "Regular"), (4, "QR Stencil"), (5, "Ver
     nm.setName(text, nid, 3, 1, 0x409)
     nm.setName(text, nid, 1, 0, 0)
 nm.setName(f"QR Stencil 1.000; from Archivo Black {source_version}".strip(), 3, 3, 1, 0x409)
-nm.setName("Archivo Black with a gap only where a letter encloses a counter, following how the letter is built, for "
-           "laser-cut QR code captions. Modified from Archivo Black by Omnibus-Type.", 10, 3, 1, 0x409)
+nm.setName("Archivo Black with a gap only where a letter encloses a counter, following how the letter is built, and a "
+           "single-story g, for laser-cut QR code captions. Modified from Archivo Black by Omnibus-Type.", 10, 3, 1, 0x409)
 font["head"].fontRevision = 1.0
 font.save(out)
 
