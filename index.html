@@ -147,6 +147,16 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .logo-drop.drag { border-color: var(--accent); background: var(--accent-soft); }
 .logo-thumb { width: 52px; height: 52px; border-radius: 8px; background: var(--bg) center/contain no-repeat; border: 1px solid var(--line); flex: none; }
 .logo-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+/* DXF for laser cutting: a dialog with its options, then a preview of the cut lines on a white sheet */
+#dxfDialog { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); background: var(--panel); color: var(--ink); }
+#dxfDialog::backdrop { background: rgba(0, 0, 0, .45); }
+.dxf-body { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.dxf-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dxf-head h2 { font-family: var(--font-display); font-size: 18px; margin: 0; }
+.dxf-close { padding: 4px 11px; font-size: 18px; line-height: 1; }
+.dxf-options { display: flex; flex-direction: column; gap: 6px; }
+.dxf-preview { background: #ffffff; color: #555555; border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; place-items: center; min-height: 180px; font-size: 13px; }
+.dxf-preview svg { width: 100%; height: auto; max-height: 50vh; display: block; }
 .btn { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
 .btn:hover { border-color: var(--accent); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -267,7 +277,10 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
               <div class="shapes" id="eyeOuter" role="group" aria-label="Eye frame shape"></div>
               <div class="shapes" id="eyeRing" role="group" aria-label="Module shape for the eye frame" hidden></div>
             </div>
-            <div class="field"><span class="lbl">Eye center</span><div class="shapes" id="eyeInner" role="group" aria-label="Eye center"></div></div>
+            <div class="field"><span class="lbl">Eye center</span>
+              <label class="check"><input autocomplete="off" type="checkbox" id="eyeCenterOwn"> Use a different style for the eye center</label>
+              <div class="shapes" id="eyeInner" role="group" aria-label="Eye center" hidden></div>
+            </div>
           </div>
         </div>
       </details>
@@ -300,10 +313,11 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
                 <label class="btn" for="logoFile">Upload image</label>
                 <button class="btn" id="logoRemove" type="button">Remove</button>
               </div>
-              <span class="note">PNG, JPG or SVG. You can also drop a file here.</span>
+              <span class="note">PNG, JPG, SVG or DXF. You can also drop a file here.</span>
             </div>
-            <input type="file" id="logoFile" class="hidden-input" accept="image/*">
+            <input type="file" id="logoFile" class="hidden-input" accept="image/*,.dxf">
           </div>
+          <p class="note" id="logoNote" role="status" hidden></p>
           <div id="logoControls" class="sec-body" style="padding:0">
             <div class="field">
               <label for="logoK">Logo size</label>
@@ -419,6 +433,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
           <button class="btn primary" id="dlSvg" type="button">Download SVG</button>
           <button class="btn primary" id="dlPng" type="button">Download PNG</button>
           <button class="btn" id="copySvg" type="button">Copy SVG code</button>
+          <button class="btn" id="dxfOpen" type="button">DXF for laser cutting…</button>
         </div>
         <div class="exports" id="allExports">
           <div class="seg" id="zipFormat"></div>
@@ -442,6 +457,29 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
     </aside>
   </div>
 </div>
+
+<!-- DXF for laser cutting: the selected code's cut lines, with its options first and the preview after them -->
+<dialog id="dxfDialog" aria-labelledby="dxfTitle">
+  <div class="dxf-body">
+    <div class="dxf-head">
+      <h2 id="dxfTitle">DXF for laser cutting</h2>
+      <button class="btn dxf-close" id="dxfClose" type="button" aria-label="Close">×</button>
+    </div>
+    <p class="note" id="dxfAbout"></p>
+    <div class="dxf-options">
+      <label class="check"><input autocomplete="off" type="checkbox" id="dxfFrame"> Include the frame and caption</label>
+      <label class="check" id="dxfBridgesRow" hidden><input autocomplete="off" type="checkbox" id="dxfBridges"> Add bridges: the frame gets bridges and the caption uses a stencil font, so nothing inside them falls out</label>
+      <p class="note" id="dxfFrameNote" hidden></p>
+    </div>
+    <div class="dxf-preview" id="dxfPreview"></div>
+    <p class="note" id="dxfLegend"></p>
+    <ul class="issues" id="dxfIssues"></ul>
+    <div class="exports">
+      <button class="btn primary" id="dxfSave" type="button" disabled>Save DXF</button>
+      <button class="btn" id="dxfCancel" type="button">Cancel</button>
+    </div>
+  </div>
+</dialog>
 
 <!-- Built-in libraries, so the page works with no internet: qrcode-generator 1.4.4 draws the codes and JSZip 3.10.1
      makes the ZIP for Download all. Each is the unchanged minified file from cdnjs, with its license notice on top. -->
@@ -585,10 +623,12 @@ const DEFAULTS = {
   // named = the name was typed by hand, so it no longer follows the type. Every code, the first one too, starts blank.
   codes: [{ name: "Link", named: false, type: "url", fields: {}, caption: "" }], active: 0,
   matchDensity: true, zipFormat: "svg",
-  style: "circles", moduleScale: 85, moduleRound: 30, eyeMode: "solid", eyeOuter: "rounded", eyeInner: "rounded", eyeRingStyle: "circles",
+  // eyeCenterOwn = the eye center has its own shape; otherwise it follows the eye frame (see centerKey)
+  style: "squares", moduleScale: 100, moduleRound: 30, eyeMode: "solid", eyeOuter: "square", eyeInner: "square", eyeRingStyle: "squares",
+  eyeCenterOwn: false,
   ecl: "H", minVersion: 0,
   logo: null, logoFrac: null, logoPad: 0.6, logoShape: "square",
-  fg: "#15211d", bg: "#ffffff", transparent: false, eyeSame: false, eye: "#1d6b57",
+  fg: "#000000", bg: "#ffffff", transparent: false, eyeSame: true, eye: "#000000",
   fillMode: "solid", fg2: "#1d6b57", gradDir: "tb",
   frame: "none", caption: "SCAN ME", capPos: "bottom", capSize: 2.6, capFont: "grotesk",
   frameColor: "#15211d", capColor: "#ffffff", frameT: 1, frameR: 1.5,
@@ -981,6 +1021,13 @@ const MODULE_STYLES = {
 const RING_STYLES = ["squares", "rounded", "circles"];
 // Eye shapes picked when a module style is chosen (frame, center); they can be changed afterwards.
 const STYLE_EYES = { squares: ["square", "square"], rounded: ["rounded", "rounded"], circles: ["rounded", "rounded"], fluid: ["rounded", "rounded"] };
+// The eye center follows the eye frame unless "Use a different style for the eye center" is on: the same shape, or for
+// a frame made of separate modules, the center matching its module shape. Every frame shape has a center of the same name.
+const RING_CENTERS = { squares: "square", rounded: "rounded", circles: "circle" };
+function centerKey() {
+  if (S.eyeCenterOwn) return EYE_CENTERS[S.eyeInner] ? S.eyeInner : "square";
+  return S.eyeMode === "separate" ? RING_CENTERS[S.eyeRingStyle] || "square" : S.eyeOuter;
+}
 const styleDef = () => MODULE_STYLES[S.style] || MODULE_STYLES.squares;
 // saved settings may name shapes that no longer exist; dropped ones get the closest kept shape
 const DROPPED_EYES = { squircle: "soft", plus: "square" };
@@ -1068,7 +1115,7 @@ function buildSVG(Q, forExport, gid = "qrfill") {
   const d = modulesPath(n, (r, c) => m[r][c] && !inFinder(r, c) && !inLogo(r, c, n, k, shape), S.style, s);
   // eyes: frames (even-odd, so the hole is cut out) and centers (non-zero, so overlaps merge)
   let frames = "", centers = "";
-  const frameDef = EYE_FRAMES[S.eyeOuter] || EYE_FRAMES.square, centerDef = EYE_CENTERS[S.eyeInner] || EYE_CENTERS.square;
+  const frameDef = EYE_FRAMES[S.eyeOuter] || EYE_FRAMES.square, centerDef = EYE_CENTERS[centerKey()] || EYE_CENTERS.square;
   [[0, 0], [0, n - 7], [n - 7, 0]].forEach(([R, C], i) => {
     const b = { x: C, y: R, o, s, i };
     if (eyeMode() === "separate") {
@@ -1345,6 +1392,12 @@ shapePicker("eyeOuter", Object.keys(EYE_FRAMES).map((k) => [k, EYE_FRAMES[k].lab
 // with separate modules, the eye frame is built from its own module shape, set apart from the other modules
 shapePicker("eyeRing", RING_STYLES.map((k) => [k, MODULE_STYLES[k].label, ringIcon(k)]), () => S.eyeRingStyle, (v) => S.eyeRingStyle = v);
 shapePicker("eyeInner", Object.keys(EYE_CENTERS).map((k) => [k, EYE_CENTERS[k].label, centerIcon(k)]), () => S.eyeInner, (v) => S.eyeInner = v);
+// turning on its own style starts the center from the shape it has now, so nothing changes until a shape is picked
+$("eyeCenterOwn").addEventListener("change", (e) => {
+  if (e.target.checked) S.eyeInner = centerKey();
+  S.eyeCenterOwn = e.target.checked;
+  syncSegments(); render();
+});
 segment("fillMode", [["solid", "Solid"], ["gradient", "Gradient"]], () => S.fillMode, (v) => S.fillMode = v);
 shapePicker("gradDir", GRAD_DIRS.map(([k, label]) => [k, label, `<i class="swatch" data-dir="${k}"></i>`]), () => S.gradDir, (v) => S.gradDir = v);
 segment("ecl", Object.keys(ECC).map((l) => [l, l, "~" + ECC[l].pct + "%"]), () => S.ecl, (v) => S.ecl = v);
@@ -1416,17 +1469,220 @@ $("eyeSame").addEventListener("change", (e) => { S.eyeSame = e.target.checked; r
 $("matchDensity").addEventListener("change", (e) => { S.matchDensity = e.target.checked; render(); });
 segment("zipFormat", [["svg", "SVG files"], ["png", "PNG files"]], () => S.zipFormat, (v) => S.zipFormat = v);
 
-// logo
+// logo: an image file, or a DXF drawing turned into an SVG logo
+function logoMessage(text) { $("logoNote").textContent = text; $("logoNote").hidden = !text; }
 function loadLogoFile(file) {
-  if (!file || !/^image\//.test(file.type)) { setStatus("That file isn't an image. Use PNG, JPG or SVG."); return; }
-  if (file.size > 4 * 1024 * 1024) { setStatus("That image is over 4 MB. Use a smaller file."); return; }
+  if (!file) return;
+  logoMessage("");
+  if (/\.dxf$/i.test(file.name)) { loadDxfLogo(file); return; }
+  if (!/^image\//.test(file.type)) { logoMessage("That file isn't an image or a DXF drawing. Use PNG, JPG, SVG or DXF."); return; }
+  if (file.size > 4 * 1024 * 1024) { logoMessage("That image is over 4 MB. Use a smaller file."); return; }
   const fr = new FileReader();
   fr.onload = () => { S.logo = fr.result; S.logoFrac = null; render(); };
   fr.readAsDataURL(file);
 }
+async function loadDxfLogo(file) {
+  if (file.size > 20 * 1024 * 1024) { logoMessage("That DXF is over 20 MB. Use a smaller file."); return; }
+  let res;
+  try { res = dxfToSvg(await file.text()); } catch (e) { res = { error: "That DXF couldn't be read. Save it as an ASCII DXF and try again." }; }
+  if (res.error) { logoMessage(res.error); return; }
+  S.logo = "data:image/svg+xml;base64," + btoa(res.svg); S.logoFrac = null; render();
+  const notes = [];
+  if (res.open) notes.push(`${res.open} open line${res.open === 1 ? " was" : "s were"} left out, since only closed shapes can be filled`);
+  if (res.skipped.length) notes.push(`its ${listText(res.skipped)} can't be used`);
+  logoMessage(`Read ${res.shapes} closed shape${res.shapes === 1 ? "" : "s"} from ${file.name}.` + (notes.length ? " " + notes.join("; ") + "." : ""));
+}
+
+/* ---------- DXF logos ---------- */
+// A DXF drawing's closed outlines become an SVG logo, filled black and even-odd, so inner outlines stay holes (the
+// inside of an O, say). Reads LINE, ARC, CIRCLE, ELLIPSE, LWPOLYLINE and POLYLINE (curved segments too), SPLINE and
+// INSERT (blocks). Lines and arcs that meet end to end are joined into closed shapes; open lines can't be filled.
+const dxfVal = (r, code, def) => { const p = r.g.find(([c]) => c === code); return p ? p[1] : def; };
+const dxfNum = (r, code, def = 0) => { const v = parseFloat(dxfVal(r, code, "")); return isNaN(v) ? def : v; };
+const dxfAll = (r, code) => r.g.filter(([c]) => c === code).map(([, v]) => parseFloat(v));
+const ARC_STEP = Math.PI / 36;   // curves become 5° steps
+// points of the arc from (x1, y1) to (x2, y2) with a DXF bulge (tan of a quarter of the included angle, + = counterclockwise)
+function bulgeTo(x1, y1, x2, y2, b, out) {
+  const dx = x2 - x1, dy = y2 - y1, c = Math.hypot(dx, dy);
+  if (Math.abs(b) < 1e-9 || c < 1e-12) { out.push([x2, y2]); return; }
+  const th = 4 * Math.atan(b), r = c / (2 * Math.sin(th / 2)), h = r * Math.cos(th / 2);
+  const cx = (x1 + x2) / 2 - dy / c * h, cy = (y1 + y2) / 2 + dx / c * h, a1 = Math.atan2(y1 - cy, x1 - cx);
+  const steps = Math.max(2, Math.ceil(Math.abs(th) / ARC_STEP)), R = Math.abs(r);
+  for (let k = 1; k <= steps; k++) { const a = a1 + th * k / steps; out.push([cx + R * Math.cos(a), cy + R * Math.sin(a)]); }
+  out[out.length - 1] = [x2, y2];
+}
+// a point on a B-spline of degree p with knots U, control points P and optional weights W (de Boor)
+function deBoor(t, p, U, P, W) {
+  const n = P.length - 1;
+  let k = p;
+  while (k < n && t >= U[k + 1]) k++;
+  const d = [];
+  for (let j = 0; j <= p; j++) { const i = k - p + j, w = W ? W[i] : 1; d.push([P[i][0] * w, P[i][1] * w, w]); }
+  for (let r = 1; r <= p; r++) for (let j = p; j >= r; j--) {
+    const i = k - p + j, den = U[i + p - r + 1] - U[i], a = den ? (t - U[i]) / den : 0;
+    d[j] = [(1 - a) * d[j - 1][0] + a * d[j][0], (1 - a) * d[j - 1][1] + a * d[j][1], (1 - a) * d[j - 1][2] + a * d[j][2]];
+  }
+  return [d[p][0] / d[p][2], d[p][1] / d[p][2]];
+}
+function dxfToSvg(text) {
+  if (/^AutoCAD Binary DXF/.test(text)) return { error: "That's a binary DXF. Save it as an ASCII DXF and try again." };
+  // group codes and values, gathered into records that each start with a code-0 line
+  const raw = text.split(/\r\n|\r|\n/), recs = [];
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    const c = parseInt(raw[i], 10), v = raw[i + 1].trim();
+    if (isNaN(c)) break;
+    if (c === 0) recs.push({ type: v, g: [] }); else if (recs.length) recs[recs.length - 1].g.push([c, v]);
+  }
+  if (!recs.some((r) => r.type === "SECTION")) return { error: "That file doesn't look like a DXF drawing." };
+  let sec = "", blk = null;
+  const blocks = {}, top = [];
+  for (const r of recs) {
+    if (r.type === "SECTION") { sec = dxfVal(r, 2, ""); continue; }
+    if (r.type === "ENDSEC") { sec = ""; continue; }
+    if (sec === "BLOCKS") {
+      if (r.type === "BLOCK") { blk = { x: dxfNum(r, 10), y: dxfNum(r, 20), list: [] }; blocks[dxfVal(r, 2, "")] = blk; }
+      else if (r.type === "ENDBLK") blk = null;
+      else if (blk) blk.list.push(r);
+    } else if (sec === "ENTITIES") top.push(r);
+  }
+  const closed = [], open = [], skipped = new Set();
+  const NAMES = { TEXT: "text", MTEXT: "text", HATCH: "hatch fills", DIMENSION: "dimensions", IMAGE: "images", SOLID: "solid fills" };
+  // T maps a point into the drawing (blocks are placed, scaled and turned); entities in an object coordinate system
+  // that faces away (extrusion z < 0) are mirrored left to right
+  function walk(list, T, depth) {
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i], flip = dxfNum(r, 230, 1) < 0;
+      const emit = (pts, isClosed, ocs) => { const out = pts.map((p) => T(ocs && flip ? [-p[0], p[1]] : p)); if (out.length > 1) (isClosed ? closed : open).push(out); };
+      const poly = (vs, isClosed) => {
+        if (vs.length < 2) return;
+        const pts = [[vs[0].x, vs[0].y]], segs = isClosed ? vs.length : vs.length - 1;
+        for (let k = 0; k < segs; k++) { const a = vs[k], b = vs[(k + 1) % vs.length]; bulgeTo(a.x, a.y, b.x, b.y, a.b, pts); }
+        if (isClosed) pts.pop();
+        emit(pts, isClosed, true);
+      };
+      switch (r.type) {
+        case "LINE": emit([[dxfNum(r, 10), dxfNum(r, 20)], [dxfNum(r, 11), dxfNum(r, 21)]], false, false); break;
+        case "CIRCLE": {
+          const cx = dxfNum(r, 10), cy = dxfNum(r, 20), rad = dxfNum(r, 40), pts = [];
+          for (let k = 0; k < 72; k++) pts.push([cx + rad * Math.cos(k * ARC_STEP), cy + rad * Math.sin(k * ARC_STEP)]);
+          if (rad > 0) emit(pts, true, true);
+          break;
+        }
+        case "ARC": {
+          const cx = dxfNum(r, 10), cy = dxfNum(r, 20), rad = dxfNum(r, 40), a0 = dxfNum(r, 50) * Math.PI / 180;
+          let a1 = dxfNum(r, 51) * Math.PI / 180;
+          if (a1 <= a0) a1 += 2 * Math.PI;
+          const steps = Math.max(2, Math.ceil((a1 - a0) / ARC_STEP)), pts = [];
+          for (let k = 0; k <= steps; k++) { const a = a0 + (a1 - a0) * k / steps; pts.push([cx + rad * Math.cos(a), cy + rad * Math.sin(a)]); }
+          emit(pts, false, true);
+          break;
+        }
+        case "ELLIPSE": {
+          const cx = dxfNum(r, 10), cy = dxfNum(r, 20), mx = dxfNum(r, 11), my = dxfNum(r, 21), ratio = dxfNum(r, 40, 1), nz = flip ? -1 : 1;
+          const t0 = dxfNum(r, 41, 0);
+          let t1 = dxfNum(r, 42, 2 * Math.PI);
+          if (t1 <= t0) t1 += 2 * Math.PI;
+          const full = Math.abs(t1 - t0 - 2 * Math.PI) < 1e-6, steps = Math.max(8, Math.ceil((t1 - t0) / ARC_STEP)), pts = [];
+          for (let k = 0; k <= steps; k++) {
+            const t = t0 + (t1 - t0) * k / steps;
+            pts.push([cx + mx * Math.cos(t) - my * nz * ratio * Math.sin(t), cy + my * Math.cos(t) + mx * nz * ratio * Math.sin(t)]);
+          }
+          if (full) pts.pop();
+          emit(pts, full, false);
+          break;
+        }
+        case "LWPOLYLINE": {
+          const vs = [];
+          for (const [c, v] of r.g) {
+            if (c === 10) vs.push({ x: +v, y: 0, b: 0 });
+            else if (c === 20 && vs.length) vs[vs.length - 1].y = +v;
+            else if (c === 42 && vs.length) vs[vs.length - 1].b = +v;
+          }
+          poly(vs, (dxfNum(r, 70) & 1) === 1);
+          break;
+        }
+        case "POLYLINE": {
+          const flags = dxfNum(r, 70), vs = [];
+          while (i + 1 < list.length && list[i + 1].type === "VERTEX") {
+            const v = list[++i];
+            if (!(dxfNum(v, 70) & 16)) vs.push({ x: dxfNum(v, 10), y: dxfNum(v, 20), b: dxfNum(v, 42) });   // 16: spline frame point
+          }
+          if (i + 1 < list.length && list[i + 1].type === "SEQEND") i++;
+          if (!(flags & (16 | 64))) poly(vs, (flags & 1) === 1);                                            // 16, 64: meshes
+          break;
+        }
+        case "SPLINE": {
+          const p = dxfNum(r, 71, 3) | 0, U = dxfAll(r, 40), W = dxfAll(r, 41), xs = dxfAll(r, 10), ys = dxfAll(r, 20);
+          const P = xs.map((x, k) => [x, ys[k] || 0]);
+          let pts = [];
+          if (p >= 1 && P.length > p && U.length === P.length + p + 1) {
+            const lo = U[p], hi = U[P.length], steps = Math.max(16, P.length * 8);
+            for (let k = 0; k <= steps; k++) pts.push(deBoor(Math.min(lo + (hi - lo) * k / steps, hi - 1e-12 * Math.max(1, Math.abs(hi))), p, U, P, W.length === P.length ? W : null));
+          } else { const fx2 = dxfAll(r, 11), fy2 = dxfAll(r, 21); pts = fx2.map((x, k) => [x, fy2[k] || 0]); }
+          const shut = (dxfNum(r, 70) & 1) === 1 || (pts.length > 2 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 1e-9);
+          if (shut && pts.length > 2) pts.pop();
+          emit(pts, shut, false);
+          break;
+        }
+        case "INSERT": {
+          const b = blocks[dxfVal(r, 2, "")];
+          if (!b || depth > 8) break;
+          const sx = dxfNum(r, 41, 1), sy = dxfNum(r, 42, 1), rot = dxfNum(r, 50) * Math.PI / 180, ix = dxfNum(r, 10), iy = dxfNum(r, 20);
+          const cs = Math.cos(rot), sn = Math.sin(rot);
+          walk(b.list, (pt) => {
+            const x = (pt[0] - b.x) * sx, y = (pt[1] - b.y) * sy, q = [ix + x * cs - y * sn, iy + x * sn + y * cs];
+            return T(flip ? [-q[0], q[1]] : q);
+          }, depth + 1);
+          break;
+        }
+        default: if (NAMES[r.type]) skipped.add(NAMES[r.type]);
+      }
+    }
+  }
+  walk(top, (p) => p, 0);
+  // join open pieces whose ends meet into closed shapes
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const pts of closed.concat(open)) for (const [x, y] of pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+  if (!isFinite(minX)) return { error: "That DXF has no lines, arcs or shapes the page can read." };
+  const tol = Math.max(1e-9, Math.hypot(maxX - minX, maxY - minY) * 1e-5), cell = (v) => Math.round(v / tol);
+  const ends = new Map(), used = new Uint8Array(open.length);
+  open.forEach((pts, i) => [0, 1].forEach((e) => { const p = e ? pts[pts.length - 1] : pts[0], k = cell(p[0]) + "," + cell(p[1]); (ends.get(k) || ends.set(k, []).get(k)).push({ i, e }); }));
+  const near = (p) => {
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++)
+      for (const c of ends.get((cell(p[0]) + dx) + "," + (cell(p[1]) + dy)) || []) {
+        if (used[c.i]) continue;
+        const q = c.e ? open[c.i][open[c.i].length - 1] : open[c.i][0];
+        if (Math.hypot(q[0] - p[0], q[1] - p[1]) <= tol) return c;
+      }
+    return null;
+  };
+  let left = 0;
+  for (let s = 0; s < open.length; s++) {
+    if (used[s]) continue;
+    used[s] = 1;
+    let pts = open[s].slice();
+    for (;;) {
+      const a = pts[0], z = pts[pts.length - 1];
+      if (pts.length > 2 && Math.hypot(a[0] - z[0], a[1] - z[1]) <= tol) { pts.pop(); closed.push(pts); pts = null; break; }
+      const c = near(z);
+      if (!c) break;
+      used[c.i] = 1;
+      pts = pts.concat((c.e ? open[c.i].slice().reverse() : open[c.i]).slice(1));
+    }
+    if (pts) left++;
+  }
+  if (!closed.length) return { error: "That DXF has only open lines, so there's no closed shape to fill. Close the outlines in your CAD or laser software and try again." };
+  // fit the closed shapes into a 1000-unit box, with y turned to point down
+  minX = minY = Infinity; maxX = maxY = -Infinity;
+  for (const pts of closed) for (const [x, y] of pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+  const k = 1000 / Math.max(maxX - minX, maxY - minY, 1e-9), f = (v) => +v.toFixed(2);
+  const d = closed.map((pts) => "M" + pts.map(([x, y]) => `${f((x - minX) * k)} ${f((maxY - y) * k)}`).join("L") + "Z").join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f((maxX - minX) * k)} ${f((maxY - minY) * k)}"><path fill="#000000" fill-rule="evenodd" d="${d}"/></svg>`;
+  return { svg, shapes: closed.length, open: left, skipped: [...skipped] };
+}
 $("logoFile").addEventListener("change", (e) => { loadLogoFile(e.target.files[0]); e.target.value = ""; });
 $("logoRec").addEventListener("click", () => { S.logoFrac = null; render(); });
-$("logoRemove").addEventListener("click", () => { S.logo = null; render(); });
+$("logoRemove").addEventListener("click", () => { S.logo = null; logoMessage(""); render(); });
 const drop = $("logoDrop");
 drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("drag"); });
 drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
@@ -1558,6 +1814,7 @@ function render() {
   // separate modules: the eye frame picker shows module shapes instead of solid frame shapes
   const sep = eyeMode() === "separate";
   $("eyeOuter").hidden = sep; $("eyeRing").hidden = !sep;
+  $("eyeCenterOwn").checked = S.eyeCenterOwn; $("eyeInner").hidden = !S.eyeCenterOwn;
   $("eyeOuterLabel").textContent = sep ? "Eye frame modules" : "Eye frame";
   $("roundField").hidden = !(S.style === "rounded" || (sep && S.eyeRingStyle === "rounded"));
   // frame controls
@@ -1629,7 +1886,7 @@ function pngPixels() {
 function pngSize(L) { const w = Math.min(10000, pngPixels()); return [w, Math.round(w * L.H / L.W)]; }
 function updateMeta(Q) {
   const specs = $("specs");
-  const exp = [$("dlSvg"), $("dlPng"), $("copySvg")];
+  const exp = [$("dlSvg"), $("dlPng"), $("copySvg"), $("dxfOpen")];
   exp.forEach((b) => b.disabled = !Q);
   // logo UI
   $("logoThumb").style.backgroundImage = S.logo ? `url("${S.logo.replace(/"/g, "%22")}")` : "none";
@@ -1788,9 +2045,9 @@ function scanChecks(Q, L, modMm) {
   if (ms) out.push(ms);
   // eye shape combinations that tested badly
   if (eyeMode() === "solid" && S.eyeOuter === "diamond") {
-    const o = (1 - moduleScale()) / 2, reach = (EYE_CENTERS[S.eyeInner] || EYE_CENTERS.square).reach * (1.5 - o) / 1.5;
+    const ck = centerKey(), o = (1 - moduleScale()) / 2, reach = EYE_CENTERS[ck].reach * (1.5 - o) / 1.5;
     const fits = Object.values(EYE_CENTERS).filter((c) => c.reach <= 2.48).map((c) => c.label);
-    if (reach > 2.5 + o - 0.02) warn(`The ${EYE_CENTERS[S.eyeInner].label.toLowerCase()} eye center pokes into the diamond frame, which makes the eyes harder for scanners to find. ${listText(fits)} centers fit inside it.`);
+    if (reach > 2.5 + o - 0.02) warn(`The ${EYE_CENTERS[ck].label.toLowerCase()} eye center pokes into the diamond frame, which makes the eyes harder for scanners to find. ${listText(fits)} centers fit inside it.`);
   }
   out.push(...colorChecks());
 
@@ -1961,6 +2218,9 @@ function cleanProject(src) {
   pick("eyeOuter", oneOf(Object.keys(EYE_FRAMES)));
   pick("eyeInner", oneOf(Object.keys(EYE_CENTERS)));
   pick("eyeRingStyle", oneOf(RING_STYLES));
+  // projects saved before the eye center could follow the frame: it had its own style if it differed from the frame's
+  if (typeof src.eyeCenterOwn === "boolean") out.eyeCenterOwn = src.eyeCenterOwn;
+  else out.eyeCenterOwn = out.eyeInner !== (out.eyeMode === "separate" ? RING_CENTERS[out.eyeRingStyle] : out.eyeOuter);
   pick("ecl", oneOf(Object.keys(ECC)));
   pick("logoShape", oneOf(["square", "circle"]));
   pick("fillMode", oneOf(["solid", "gradient"]));
@@ -2028,10 +2288,334 @@ $("projectFile").addEventListener("change", async (e) => {
   offerUndo(`Opened ${file.name} with ${n} code${n === 1 ? "" : "s"}.`, () => applyProject(before));
 });
 
+/* ---------- DXF for laser cutting ---------- */
+// The selected code as cut lines only. A black-and-white drawing of it (and of its frame and caption, if chosen) is
+// traced into closed outlines, one around each dark part, so modules that touch become one shape. The same drawing
+// shows what would fall out of the sheet: light parts walled in by cuts, and parts hanging on strips too thin to last.
+const DXF = {
+  pxPerModule: 20,   // drawing resolution: outlines land within about a twentieth of a module
+  maxPx: 4000,       // longest side of the drawing, for very dense codes
+  minStripMm: 0.5,   // material narrower than this can burn away or snap
+  bridgeMm: 1.5      // width of a bridge across the frame (at least one module)
+};
+const svgAtSize = (svg, w, h) => svg.replace("<svg ", `<svg width="${w}" height="${h}" `).replace(/ width="[\d.]+" height="[\d.]+">/, ">");
+function loadImage(src) {
+  return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error("image")); img.src = src; });
+}
+// the code in black on white, whatever its colors: modules, eyes and logo, without a frame
+function monoCodeSvg(Q) {
+  const mono = { fg: "#000000", fillMode: "solid", eyeSame: true, transparent: false, bg: "#ffffff", frame: "none" }, keep = {};
+  for (const k in mono) { keep[k] = S[k]; S[k] = mono[k]; }
+  try { return buildSVG(Q, false, "dxfmono"); } finally { Object.assign(S, keep); }
+}
+// Allerta Stencil (SIL Open Font License, at the end of this file) for captions with bridges: its letters keep their insides
+let stencilReady = null;
+function stencilFont() {
+  if (!stencilReady) stencilReady = (async () => {
+    const bin = atob($("stencil-font").textContent.replace(/\s+/g, "")), buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    const face = new FontFace("QR Stencil", buf);
+    await face.load();
+    document.fonts.add(face);
+    return '"QR Stencil"';
+  })().catch(() => { stencilReady = null; return null; });
+  return stencilReady;
+}
+// the frame as a ring along the outer edge; bridges are gaps across it, in the middle of each side and about every
+// 40 modules along long sides
+function drawFrameCut(x, L, P, bridges, modMm) {
+  const R = +S.frameR, t = L.t;
+  x.save(); x.scale(P, P); x.fillStyle = "#000000";
+  x.fill(new Path2D(rr(0, 0, L.W, L.H, R) + rr(t, t, L.W - 2 * t, L.H - 2 * t, Math.max(0, R - t))), "evenodd");
+  if (bridges) {
+    const bw = Math.max(1, DXF.bridgeMm / modMm), straight = (len) => Math.max(bw, len - 2 * Math.max(R, t));
+    const along = (len, place) => { const c = Math.max(1, Math.ceil(straight(len) / 40)); for (let k = 0; k < c; k++) place(len / 2 + (k - (c - 1) / 2) * straight(len) / c); };
+    x.fillStyle = "#ffffff";
+    along(L.W, (p) => { x.fillRect(p - bw / 2, -0.5, bw, t + 1); x.fillRect(p - bw / 2, L.H - t - 0.5, bw, t + 1); });
+    along(L.H, (p) => { x.fillRect(-0.5, p - bw / 2, t + 1, bw); x.fillRect(L.W - t - 0.5, p - bw / 2, t + 1, bw); });
+  }
+  x.restore();
+}
+// the caption's letters, cut out where the design draws them; with bridges, in the stencil font
+async function drawCaptionCut(x, L, code, P, bridges) {
+  const txt = captionText(code);
+  if (!txt || L.capY == null) return true;
+  const family = bridges ? await stencilFont() : null, fs = +S.capSize * P;
+  x.save();
+  x.fillStyle = "#000000"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.font = family ? `400 ${fs}px ${family}` : `700 ${fs}px ${FONTS[S.capFont] || FONTS.sans}`;
+  if ("letterSpacing" in x) x.letterSpacing = `${fs * 0.1}px`;
+  const avail = L.W * 0.9 * P, wide = x.measureText(txt).width;
+  x.translate(L.W / 2 * P, L.capY * P);
+  if (wide > avail) x.scale(avail / wide, 1);
+  x.fillText(txt, 0, 0);
+  x.restore();
+  return !bridges || !!family;
+}
+// The cut drawing: m[i] = 1 where the laser cuts the sheet away (the dark parts), at P pixels per module.
+async function cutDesign(Q, opts) {
+  const code = Q.code || activeCode(), full = layout(Q.n, code), fm = frameMode(code);
+  const withFrame = !!opts.frame && fm !== "none", modMm = physical() / full.W;   // the print size sets every dimension
+  const mono = monoCodeSvg(Q), L = withFrame ? full : mono.L;
+  const P = Math.max(4, Math.min(DXF.pxPerModule, Math.floor(DXF.maxPx / Math.max(L.W, L.H))));
+  const w = Math.ceil(L.W * P), h = Math.ceil(L.H * P), cv = document.createElement("canvas");
+  cv.width = w; cv.height = h;
+  const x = cv.getContext("2d");
+  x.fillStyle = "#ffffff"; x.fillRect(0, 0, w, h);
+  const img = await loadImage(svgData(svgAtSize(mono.svg, mono.L.W * P, mono.L.H * P)));
+  const [bx, by] = withFrame ? full.codeBox : [0, 0];
+  x.drawImage(img, bx * P, by * P, mono.L.W * P, mono.L.H * P);
+  let stencilOk = true;
+  if (withFrame && (fm === "border" || fm === "banner")) drawFrameCut(x, full, P, opts.bridges, modMm);
+  if (withFrame && (fm === "banner" || fm === "caption")) stencilOk = await drawCaptionCut(x, full, code, P, opts.bridges);
+  const d = x.getImageData(0, 0, w, h).data, m = new Uint8Array(w * h);
+  for (let i = 0, j = 0; j < m.length; i += 4, j++) m[j] = d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114 < 128000 ? 1 : 0;
+  return { m, w, h, P, mmPerPx: modMm / P, L, n: Q.n, ox: bx + mono.L.ox, oy: by + mono.L.oy, logoK: S.logo ? Q.logoK : 0, withFrame, fm, stencilOk };
+}
+// Outlines of the dark pixels. Each boundary between a dark and a light pixel is an edge with the dark pixel on its
+// right; edges link into closed loops, turning right where two dark pixels touch corner to corner so those stay apart.
+// Straight runs keep only their ends, and the pixel steps along curves are smoothed away (Douglas–Peucker).
+function traceLoops(m, w, h, eps = 0.9) {
+  const W1 = w + 1, V = W1 * (h + 1), o1 = new Int8Array(V).fill(-1), o2 = new Int8Array(V).fill(-1);
+  const dark = (x, y) => x >= 0 && y >= 0 && x < w && y < h && m[y * w + x] === 1;
+  const add = (vx, vy, dir) => { const v = vy * W1 + vx; if (o1[v] < 0) o1[v] = dir; else o2[v] = dir; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (m[y * w + x]) {
+    if (!dark(x, y - 1)) add(x, y, 0);           // top edge, heading right
+    if (!dark(x + 1, y)) add(x + 1, y, 1);       // right edge, heading down
+    if (!dark(x, y + 1)) add(x + 1, y + 1, 2);   // bottom edge, heading left
+    if (!dark(x - 1, y)) add(x, y + 1, 3);       // left edge, heading up
+  }
+  const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1], loops = [];
+  const take = (v, prefer) => {
+    for (const d of prefer) { if (o1[v] === d) { o1[v] = o2[v]; o2[v] = -1; return d; } if (o2[v] === d) { o2[v] = -1; return d; } }
+    return -1;
+  };
+  for (let v0 = 0; v0 < V; v0++) {
+    while (o1[v0] >= 0) {
+      let vx = v0 % W1, vy = (v0 / W1) | 0;
+      const d0 = take(v0, [o1[v0]]), pts = [[vx, vy]];
+      let d = d0;
+      for (;;) {
+        vx += DX[d]; vy += DY[d];
+        const v = vy * W1 + vx, prefer = [(d + 1) % 4, d, (d + 3) % 4];
+        // back at the start: closed once the turn rule would pick the edge the loop began with
+        if (v === v0 && prefer.find((p) => p === d0 || o1[v] === p || o2[v] === p) === d0) break;
+        const nd = take(v, prefer);
+        if (nd < 0) break;
+        if (nd !== d) pts.push([vx, vy]);
+        d = nd;
+      }
+      if (pts.length > 2) loops.push(simplifyLoop(pts, eps));
+    }
+  }
+  return loops;
+}
+function simplifyLoop(pts, eps) {
+  const rdp = (a) => {
+    if (a.length < 3) return a;
+    const keep = new Uint8Array(a.length), stack = [[0, a.length - 1]];
+    keep[0] = keep[a.length - 1] = 1;
+    while (stack.length) {
+      const [i, j] = stack.pop(), [ax, ay] = a[i], [bx, by] = a[j], dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+      let best = eps, at = -1;
+      for (let k = i + 1; k < j; k++) { const dist = Math.abs((a[k][0] - ax) * dy - (a[k][1] - ay) * dx) / len; if (dist > best) { best = dist; at = k; } }
+      if (at >= 0) { keep[at] = 1; stack.push([i, at], [at, j]); }
+    }
+    return a.filter((_, k) => keep[k]);
+  };
+  if (pts.length <= 4) return pts;
+  let far = 0, best = -1;
+  for (let k = 1; k < pts.length; k++) { const dd = (pts[k][0] - pts[0][0]) ** 2 + (pts[k][1] - pts[0][1]) ** 2; if (dd > best) { best = dd; far = k; } }
+  const a = rdp(pts.slice(0, far + 1)), b = rdp(pts.slice(far).concat([pts[0]]));
+  return a.concat(b.slice(1, -1));
+}
+// light pixels reachable from the edge of the drawing through pixels where ok(i) holds (four neighbours)
+function floodFromEdge(w, h, ok) {
+  const N = w * h, seen = new Uint8Array(N), queue = new Int32Array(N);
+  let head = 0, tail = 0;
+  const visit = (i) => { if (!seen[i] && ok(i)) { seen[i] = 1; queue[tail++] = i; } };
+  for (let x = 0; x < w; x++) { visit(x); visit((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { visit(y * w); visit(y * w + w - 1); }
+  while (head < tail) { const i = queue[head++], x = i % w; if (x > 0) visit(i - 1); if (x < w - 1) visit(i + 1); if (i >= w) visit(i - w); if (i < N - w) visit(i + w); }
+  return seen;
+}
+// distance from each light pixel to the nearest dark one, in pixels (3-4 chamfer)
+function distanceToCut(m, w, h) {
+  const D = new Float32Array(w * h), INF = 1e9;
+  for (let i = 0; i < D.length; i++) D[i] = m[i] ? 0 : INF;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (!D[i]) continue;
+    let v = D[i];
+    if (x > 0) v = Math.min(v, D[i - 1] + 3);
+    if (y > 0) { v = Math.min(v, D[i - w] + 3); if (x > 0) v = Math.min(v, D[i - w - 1] + 4); if (x < w - 1) v = Math.min(v, D[i - w + 1] + 4); }
+    D[i] = v;
+  }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+    const i = y * w + x;
+    if (!D[i]) continue;
+    let v = D[i];
+    if (x < w - 1) v = Math.min(v, D[i + 1] + 3);
+    if (y < h - 1) { v = Math.min(v, D[i + w] + 3); if (x < w - 1) v = Math.min(v, D[i + w + 1] + 4); if (x > 0) v = Math.min(v, D[i + w - 1] + 4); }
+    D[i] = v;
+  }
+  for (let i = 0; i < D.length; i++) D[i] /= 3;
+  return D;
+}
+// connected areas of a mask, with their pixel count, bounds and middle
+function areasOf(mask, w, h) {
+  const seen = new Uint8Array(w * h), queue = new Int32Array(w * h), out = [];
+  for (let s = 0; s < mask.length; s++) {
+    if (!mask[s] || seen[s]) continue;
+    let head = 0, tail = 0, n = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+    seen[s] = 1; queue[tail++] = s;
+    while (head < tail) {
+      const i = queue[head++], x = i % w, y = (i / w) | 0;
+      n++; sx += x; sy += y; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i >= w ? i - w : -1, i < mask.length - w ? i + w : -1])
+        if (j >= 0 && mask[j] && !seen[j]) { seen[j] = 1; queue[tail++] = j; }
+    }
+    out.push({ n, cx: sx / n, cy: sy / n, x0, y0, x1, y1 });
+  }
+  return out;
+}
+// what falls out: light walled in by cuts (islands), and light hanging on strips under the minimum width (fragile)
+// The sheet goes on past the drawing, so the drawing is checked inside a margin of uncut material.
+function fallOut(cut) {
+  const r = DXF.minStripMm / 2 / cut.mmPerPx, pad = Math.ceil(r) + 2, w = cut.w + 2 * pad, h = cut.h + 2 * pad, N = w * h;
+  const m = new Uint8Array(N);
+  for (let y = 0; y < cut.h; y++) m.set(cut.m.subarray(y * cut.w, (y + 1) * cut.w), (y + pad) * w + pad);
+  const reach = floodFromEdge(w, h, (i) => !m[i]), D = distanceToCut(m, w, h);
+  const core = floodFromEdge(w, h, (i) => reach[i] && D[i] >= r);
+  const island = new Uint8Array(cut.w * cut.h), fragile = new Uint8Array(cut.w * cut.h);
+  for (let y = 0; y < cut.h; y++) for (let x = 0; x < cut.w; x++) {
+    const i = (y + pad) * w + x + pad, o = y * cut.w + x;
+    if (!m[i] && !reach[i]) island[o] = 1;
+    else if (reach[i] && D[i] >= r && !core[i]) fragile[o] = 1;
+  }
+  const minPx = 2;   // ignore specks of a pixel or two
+  return { island, fragile, islands: areasOf(island, cut.w, cut.h).filter((a) => a.n > minPx), fragiles: areasOf(fragile, cut.w, cut.h).filter((a) => a.n > minPx) };
+}
+// where an area sits: an eye, the logo, the modules, or around the code (frame or caption)
+function placeOf(a, cut) {
+  const P = cut.P, n = cut.n, mx = a.cx / P - cut.ox, my = a.cy / P - cut.oy;
+  if ((a.x1 - a.x0) / P > n * 0.9 && (a.y1 - a.y0) / P > n * 0.9) return "frame";
+  if ([[0, 0], [0, n - 7], [n - 7, 0]].some(([r, c]) => my >= r && my < r + 7 && mx >= c && mx < c + 7)) return "eye";
+  if (cut.logoK && Math.abs(mx - n / 2) <= cut.logoK / 2 && Math.abs(my - n / 2) <= cut.logoK / 2) return "logo";
+  if (mx >= 0 && my >= 0 && mx < n && my < n) return "code";
+  return "caption";
+}
+// R12 DXF (the most widely read version): every loop as a closed polyline, on the QR, LOGO, FRAME or CAPTION layer
+function buildDxf(loops, cut, inches) {
+  const unit = cut.mmPerPx / (inches ? 25.4 : 1), out = [], g = (c, v) => out.push(String(c), String(v));
+  const layers = [["QR", 7], ["LOGO", 5], ["FRAME", 3], ["CAPTION", 1]], num = (v) => (+v.toFixed(4)).toString();
+  g(0, "SECTION"); g(2, "HEADER"); g(9, "$ACADVER"); g(1, "AC1009"); g(9, "$INSUNITS"); g(70, inches ? 1 : 4);
+  g(9, "$EXTMIN"); g(10, 0); g(20, 0); g(9, "$EXTMAX"); g(10, num(cut.w * unit)); g(20, num(cut.h * unit)); g(0, "ENDSEC");
+  g(0, "SECTION"); g(2, "TABLES");
+  g(0, "TABLE"); g(2, "LTYPE"); g(70, 1); g(0, "LTYPE"); g(2, "CONTINUOUS"); g(70, 0); g(3, "Solid line"); g(72, 65); g(73, 0); g(40, 0); g(0, "ENDTAB");
+  g(0, "TABLE"); g(2, "LAYER"); g(70, layers.length);
+  for (const [name, color] of layers) { g(0, "LAYER"); g(2, name); g(70, 0); g(62, color); g(6, "CONTINUOUS"); }
+  g(0, "ENDTAB"); g(0, "ENDSEC");
+  g(0, "SECTION"); g(2, "ENTITIES");
+  for (const { pts, layer } of loops) {
+    g(0, "POLYLINE"); g(8, layer); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, 1);
+    for (const [x, y] of pts) { g(0, "VERTEX"); g(8, layer); g(10, num(x * unit)); g(20, num((cut.h - y) * unit)); g(30, 0); }
+    g(0, "SEQEND"); g(8, layer);
+  }
+  g(0, "ENDSEC"); g(0, "EOF");
+  return out.join("\r\n") + "\r\n";
+}
+// everything the dialog shows and saves, for the chosen options
+async function dxfResult(Q, opts) {
+  const cut = await cutDesign(Q, opts), loops = traceLoops(cut.m, cut.w, cut.h);
+  // The frame ring's pieces lie along the outer edge (every point within the ring's width of it); the caption's letters
+  // lie outside the code box; the rest is the code, with the logo in its middle.
+  const P = cut.P, inCode = (x, y) => x >= cut.ox * P && y >= cut.oy * P && x <= (cut.ox + cut.n) * P && y <= (cut.oy + cut.n) * P;
+  const layerOf = (pts) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, ring = cut.withFrame && (cut.fm === "border" || cut.fm === "banner"), outside = true;
+    for (const [x, y] of pts) {
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      if (Math.min(x, y, cut.w - x, cut.h - y) / P > cut.L.t + 0.6) ring = false;
+      if (inCode(x, y)) outside = false;
+    }
+    if (ring) return "FRAME";
+    if (cut.withFrame && outside) return "CAPTION";
+    return placeOf({ cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, x0, y0, x1, y1 }, cut) === "logo" ? "LOGO" : "QR";
+  };
+  const tagged = loops.map((pts) => ({ pts, layer: layerOf(pts) }));
+  const fall = fallOut(cut), count = {};
+  for (const a of fall.islands) { const p = placeOf(a, cut); count[p] = (count[p] || 0) + 1; }
+  const issues = [], s = (k, one, many) => (k === 1 ? one : many);
+  if (count.frame) issues.push({ level: "bad", text: "The frame is a closed ring, so everything inside it falls out with it. Turn on Add bridges." });
+  if (count.eye) issues.push({ level: "bad", text: S.eyeMode === "solid"
+    ? "The solid eye frames are closed rings, so the square inside each one falls out, eye center and all. Choose Separate modules under Eye frame construction so the insides stay attached."
+    : "The eye frames' modules touch and close each ring, so the square inside falls out. With the module size below 100%, the modules stand apart." });
+  if (count.code) issues.push({ level: "bad", text: `${count.code} light ${s(count.code, "area", "areas")} between modules ${s(count.code, "is", "are")} walled in by cut modules and will fall out. With the module size below 100%, each module is its own hole and nothing is walled in.` });
+  if (count.logo) issues.push({ level: "bad", text: `${count.logo} ${s(count.logo, "part", "parts")} of the logo ${s(count.logo, "is", "are")} enclosed, like the inside of a D or a P, and will fall out. Give the logo bridges, or use a stencil version of it.` });
+  if (count.caption) issues.push({ level: "bad", text: `${count.caption} ${s(count.caption, "part", "parts")} of the caption's letters, like the insides of A, D, O and P, will fall out.${cut.withFrame && !opts.bridges ? " Turn on Add bridges to use a stencil font." : ""}` });
+  if (fall.fragiles.length) issues.push({ level: "warn", text: `${fall.fragiles.length} ${s(fall.fragiles.length, "part hangs", "parts hang")} on strips of material thinner than ${DXF.minStripMm} mm, which can burn away or snap. A bigger print size widens them.` });
+  if (cut.logoK && !/^data:image\/svg\+xml/.test(S.logo)) issues.push({ level: "warn", text: "The logo is a bitmap image, not a vector, so its cut outline is traced from its pixels and can come out jagged. An SVG or DXF logo cuts cleanly." });
+  if (!cut.stencilOk) issues.push({ level: "warn", text: "The stencil font couldn't be loaded here, so the caption uses its own font." });
+  return { cut, loops: tagged, fall, issues };
+}
+// the preview: cut parts gray with black outlines, what falls out in red, what hangs on thin strips in orange
+function dxfPreviewSvg(res) {
+  const { cut, loops, fall } = res, path = (ls) => ls.map((pts) => "M" + pts.map(([x, y]) => `${x} ${y}`).join("L") + "Z").join("");
+  const red = path(traceLoops(fall.island, cut.w, cut.h)), orange = path(traceLoops(fall.fragile, cut.w, cut.h));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 ${cut.w + 4} ${cut.h + 4}">` +
+    `<path d="${path(loops.map((l) => l.pts))}" fill="#d4d4d4" fill-rule="evenodd" stroke="#000000" stroke-width="1" vector-effect="non-scaling-stroke"/>` +
+    (red ? `<path d="${red}" fill="#dc2626" fill-opacity="0.6"/>` : "") + (orange ? `<path d="${orange}" fill="#ea580c" fill-opacity="0.6"/>` : "") + `</svg>`;
+}
+let dxfRun = 0, dxfLast = null;
+const dxfOpts = () => ({ frame: $("dxfFrame").checked && !$("dxfFrame").disabled, bridges: $("dxfBridges").checked });
+async function refreshDxf() {
+  const run = ++dxfRun, Q = current, opts = dxfOpts();
+  $("dxfBridgesRow").hidden = !opts.frame;
+  $("dxfSave").disabled = true; dxfLast = null;
+  $("dxfPreview").textContent = "Drawing the cut lines…"; $("dxfLegend").textContent = ""; $("dxfIssues").innerHTML = "";
+  await new Promise((r) => setTimeout(r, 30));                     // let the message show before the work starts
+  let res;
+  try { res = await dxfResult(Q, opts); } catch (e) { if (run === dxfRun) $("dxfPreview").textContent = "The cut lines couldn't be drawn. Try a smaller logo or a less dense code."; return; }
+  if (run !== dxfRun) return;
+  const inches = S.unit === "in", u = inches ? "in" : "mm", k = res.cut.mmPerPx / (inches ? 25.4 : 1), num = (v) => +v.toFixed(inches ? 2 : 1);
+  $("dxfAbout").textContent = `Cut lines only, with no colors or fills: each dark part ${S.codes.length > 1 ? "of " + Q.code.name + " " : ""}becomes a closed outline for the laser to cut out of the sheet. ` +
+    `${num(res.cut.w * k)} × ${num(res.cut.h * k)} ${u}, from the print size you set${S.unit === "px" ? " (pixels counted at 96 per inch)" : ""}${!opts.frame && frameMode(Q.code) !== "none" ? ", without the frame" : ""}. ${res.loops.length} cut ${res.loops.length === 1 ? "path" : "paths"}.`;
+  $("dxfPreview").innerHTML = dxfPreviewSvg(res);
+  const red = res.fall.islands.length, orange = res.fall.fragiles.length;
+  $("dxfLegend").textContent = "Gray is cut out." + (red ? " Red falls out with it." : "") + (orange ? " Orange hangs on very thin strips." : "");
+  const list = $("dxfIssues");
+  list.innerHTML = "";
+  for (const it of res.issues) { const li = document.createElement("li"); li.className = it.level; li.textContent = it.text; list.appendChild(li); }
+  if (!res.issues.length) { const li = document.createElement("li"); li.textContent = "Nothing falls out, and every strip of material is at least " + DXF.minStripMm + " mm wide."; list.appendChild(li); }
+  list.hidden = false;
+  dxfLast = { text: buildDxf(res.loops, res.cut, inches), name: fileBase() + ".dxf" };
+  $("dxfSave").disabled = false;
+}
+$("dxfOpen").addEventListener("click", () => {
+  if (!current) return;
+  const fm = frameMode();
+  $("dxfFrame").disabled = fm === "none";
+  if (fm === "none") $("dxfFrame").checked = false;
+  $("dxfFrameNote").hidden = fm !== "none";
+  $("dxfFrameNote").textContent = "This design has no frame or caption. Add one under Frame to include it.";
+  $("dxfDialog").showModal();
+  refreshDxf();
+});
+$("dxfFrame").addEventListener("change", refreshDxf);
+$("dxfBridges").addEventListener("change", refreshDxf);
+const closeDxf = () => { dxfRun++; $("dxfDialog").close(); };
+$("dxfCancel").addEventListener("click", closeDxf);
+$("dxfClose").addEventListener("click", closeDxf);
+$("dxfSave").addEventListener("click", async () => {
+  if (!dxfLast) return;
+  if (await saveFile(dxfLast.name, new Blob([dxfLast.text], { type: "application/dxf" }))) closeDxf();
+});
+
 // expose for testing
 window.__qr = { get state() { return S; }, get current() { return current; }, buildSVG, buildPayload, render, logoLimits, logoLoad, codeLayout, functionMask, ECC, RS_BLOCKS,
   MODULE_STYLES, EYE_FRAMES, EYE_CENTERS, STYLE_EYES, modulesPath, styleIcon, frameIcon, centerIcon,
-  PLATFORMS, TYPES, activeCode, buildAll, buildZip, selectCode, addCodes, removeCode, fileBase, exportSVG, get built() { return built; }, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W) };
+  PLATFORMS, TYPES, activeCode, buildAll, buildZip, selectCode, addCodes, removeCode, fileBase, exportSVG, get built() { return built; },
+  centerKey, dxfToSvg, cutDesign, traceLoops, fallOut, dxfResult, buildDxf, DXF, scanChecks: () => current && scanChecks(current, layout(current.n), physical() / layout(current.n).W) };
 
 buildTabs();
 buildFields();
@@ -2053,4 +2637,330 @@ addEventListener("beforeunload", (e) => {
 // Coming back with the browser's back or forward button can bring back the page as it was left; start over instead.
 addEventListener("pageshow", (e) => { if (e.persisted) { restarting = true; location.reload(); } });
 })();
+</script>
+<!-- Allerta Stencil, by Matt McInerney: the stencil font for captions with bridges in the DXF export. It's the
+     unchanged font file from Google Fonts, stored as base64 and only loaded when it's used. Its license:
+
+Copyright (c) 2010, Matt McInerney (matt@pixelspread.com),
+with Reserved Font Name Allerta.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+-->
+<script type="text/plain" id="stencil-font">
+AAEAAAATAQAABAAwRFNJRwAAAAEAAEzUAAAACEZGVE1btjAzAABPCAAAABxHREVGAQgAJAAATNwAAAAoR1BPU+/h/zMAAE0kAAAB4kdTVUJskXSPAABNBAAA
+ACBPUy8yhRs60wAAAbgAAABgY21hcF8RvdAAAAV4AAACHmN2dCAFNANEAAAKMAAAAAxmcGdtD7QvpwAAB5gAAAJlZ2FzcAAXAAkAAEzEAAAAEGdseWZxLRtc
+AAAL8AAAN6hoZWFk+EjM9AAAATwAAAA2aGhlYQfjA8kAAAF0AAAAJGhtdHjW+TadAAACGAAAA15sb2NhmYymbgAACjwAAAG0bWF4cAMCARIAAAGYAAAAIG5h
+bWU6fHBRAABDmAAABnVwb3N0GByHBwAAShAAAAKycHJlcLDyKxQAAAoAAAAALgABAAAAAQAAbbwNc18PPPUAHwQAAAAAAMqrRGoAAAAAyqtEav/B/wQD/gQf
+AAAACAACAAAAAAAAAAEAAAQh/wQAAARF/8H/qQP+AAEAAAAAAAAAAAAAAAAAAADWAAEAAADZAKQACQBpAAYAAgABAAIAFgAAAgAAAAACAAEAAwJBAZAABQAA
+As0CmgAAAI8CzQKaAAAB6AAzAQAAAAAAAAAAAAAAAACAAAAnCAAAAhQAAAAAAAAAcHlycwBAACAgrAQh/wQAAAQhAPwAAAABAAAAAAI0AuEAAAAgAAIBEgAA
+AAAAAAESAAABEgAAASQASwHBAFICHgBRAyUAOQLBAEkA+gBLASYAOgElADYB0wA3AogAKgEOAEEB6QBWAM8AIQHGACICyABKAaYAHQJmAE8CQgBKAm0AJgJd
+AE4ChgBJAjkAPwJfAEgChQBGASYATQESAEIChQAdAn4AVgKHAFYB+wBEBBAASgL3AD8CnwBgAp8ATwMCAGACdABfAk8AXwLGAE8C7QBeATQAXgI1ABoCnABd
+AkgAXQNhAFwCzABcAwAATQJdAFsC7QA/ApQAWgIeAFEClwAzAuEAUgLnADwERQBJAr4ASgKPADYChQBOAUcAVgHHACIBRwBWAOAAGAJYAEcCgQBWAkkARgKB
+ADICmABIAdcANwKrAEUCYQBWASMASwFH/8gCTABWAWsAVAOVAFYCegBWApYASAKAAFYCgAAyAb4AVgIYAEkBogA0AnkAUgKfADsDpABIAqgATQKgAEwCWQBW
+APoAVgEkAEsCSQBGAg4APQKlAE4CmAA6AhoAEgLgAE0A4AAYASYAMALgAE4B+wBDAvcAPwL3AD8C9wA/AvcAPwL3AD8C9wA/Ap8ATwJ0AF8CdABfAnQAXwJ0
+AF8BNAA8ATQAPAE0AAEBNP/JAwIABwLMAFwDAABNAwAATQMAAE0DAABNAwAATQJZAE4C4QBSAuEAUgLhAFIC4QBSAo8ANgNUAFsCjwBRAlgARwJYAEcCWABH
+AlgARwJYAEcCWABHAkkARgKYAEgCmABIApgASAKYAEgBIwA0ASMANAEj//kBI//BAoUARgJ6AFYClgBIApYASAKWAEgClgBIApYASAInACwCeQBSAnkAUgJ5
+AFICeQBSAqAATAJxAFYCoABMASMAVQKYACkB7wAsAh4AUQIYAEkCjwA2AoUATgJZAFYBYwAYAWEAFwGCAEUBHQBIAYYARwEhADcBlgAeAcAAGAJ+AFYDlQBW
+ARQAPgETAEcB7gBOAe0ATwHJACwByQBIAqYANgKIAAAAAAAABEIAhQI4AGIDNABUAswAZgNbAGYDcQCMAdMAYAHRAF4DOwBcAqMAdAM8AIQDgQBGA4IAVQAA
+AAADNABTAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzsAgwM6AFoAAAAAAAAAAAAAAAAAAAADAAAAAwAAABwAAQAAAAABGAADAAEAAAAcAAQA/AAAADgAIAAE
+ABgAIgBdAHoAfAClAKgAqwC0ALgAuwDFANcA5QD3AP8BMQFCAWEBeAF+AscC3SAUIBkgHSA6IKz//wAAACAAJABgAHwAoACoAKsAtAC4ALsAvwDHANkA5wD5
+ATEBQQFgAXgBfQLGAtggEyAYIBwgOSCs////4//i/+D/3wAA/7n/t/+v/6z/qv+n/6b/pf+k/6P/cv9j/0b/MP8s/eX91eCg4J3gm+CA4A8AAQAAAAAAAAAA
+ADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAXABdAF4AXwBgAAABBgAAAQAAAAAAAAABAgAAAAIAAAAAAAAAAAAA
+AAAAAAABAAADBAUABgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+PwAAQEFCQ0RFRkdISUpLTE1OT1BR
+UlNUVVZXWFlaAFsAAABrbG1vd3yBhoWHiYiKi42Mjo+RkJKTlZeWmJqZnZyenwAAXV4AAACEAAAAY2EAAAAAAAAAYAAAAAAAAAAAAAAAZlwAAAAAAGJlAANn
+ansAALO0t7i1tpsAoqgAu7m6AAAAAAAAAGlwaHFuc3R1cnl6AHh/gH6jq7EAra6vZLKwrAAAsAAssAATS7AqUFiwSnZZsAAjPxiwBitYPVlLsCpQWH1ZINSw
+ARMuGC2wASwg2rAMKy2wAixLUlhFI1khLbADLGkYILBAUFghsEBZLbAELLAGK1ghIyF6WN0bzVkbS1JYWP0b7VkbIyGwBStYsEZ2WVjdG81ZWVkYLbAFLA1c
+Wi2wBiyxIgGIUFiwIIhcXBuwAFktsAcssSQBiFBYsECIXFwbsABZLbAILBIRIDkvLbAJLCB9sAYrWMQbzVkgsAMlSSMgsAQmSrAAUFiKZYphILAAUFg4GyEh
+WRuKimEgsABSWDgbISFZWRgtsAossAYrWCEQGxAhWS2wCywg0rAMKy2wDCwgL7AHK1xYICBHI0ZhaiBYIGRiOBshIVkbIVktsA0sEhEgIDkvIIogR4pGYSOK
+IIojSrAAUFgjsABSWLBAOBshWRsjsABQWLBAZTgbIVlZLbAOLLAGK1g91hghIRsg1opLUlggiiNJILAAVVg4GyEhWRshIVlZLbAPLCMg1iAvsAcrXFgjIFhL
+UxshsAFZWIqwBCZJI4ojIIpJiiNhOBshISEhWRshISEhIVktsBAsINqwEistsBEsINKwEistsBIsIC+wBytcWCAgRyNGYWqKIEcjRiNhamAgWCBkYjgbISFZ
+GyEhWS2wEywgiiCKhyCwAyVKZCOKB7AgUFg8G8BZLbAULLMAQAFAQkIBS7gQAGMAS7gQAGMgiiCKVVggiiCKUlgjYiCwACNCG2IgsAEjQlkgsEBSWLIAIABD
+Y0KyASABQ2NCsCBjsBllHCFZGyEhWS2wFSywAUNjI7AAQ2MjLQAAALgB/4WwAY0AS7AIUFixAQGOWbFGBitYIbAQWUuwFFJYIbCAWR2wBitcWFmwFCsAAP/3
+AAACNALhAwkAYwAAAAAAAAAAAAAAHgAyAIQA7AFeAWwBkAG0AdgB7AIOAhwCMgJAAoYCmALQAyADPgOKA94D8ARUBKgEzgUABRQFKAU8BYIGBAYeBmQGogbO
+BvIHDgdYB3IHfgekB74HzgfuCAgISgh4CL4I8glQCWIJjgmmCcgJ6AoCChwKLgo8Ck4KXAq8CvwLOgt2C7oL6Aw4DGYMggy2DNAM9A08DWoNqA3kDjAOUA6o
+DtQPBA8aDzwPWg+UD64Pug/GEAIQMBCAEKwQ1BD2EQQRJhFGEVARXBFoEXQRgBGMEZgRpBGwEbwRyBHUEeAR7BH4EgQSPBJIElQSYBJsEngShBKeEqoSthLC
+Es4S2hMIE14TahN2E4ITjhOaE6YTshO+E8oT1hPiE+4T+hQGFBIUbhR6FIYUkhSeFKoUthTkFPAU/BUIFRQVIBVaFWYVchWMFboVxhXSFd4V6hX2FgwWIhZA
+FlYWjha0Ft4W8hcAFw4XMBdSF5AXzBfcF+wYOhg6GDoYghmIGaYZyBnqGkIaghq0Gs4bLBtIG2QbgBuAG5wbnBucG5wbnBucG5wbuBvUG9Qb1BvUG9QAAgBL
+//wA2gLhAAMADwAANyMDMxMUBiMiJjU0NjMyFr5ZEHoLKh4eKSodHirMAhX9Yx4qKh4eKSkAAAAAAgBSAjQBcALhAAMABwAAEyMnMxcjJzOnRRBlqEQRZgI0
+ra2tAAAAAAEAUf+fAf0DPQA7AAATFB4EFRQOAgcVIzUuASc3HgMzMjY1NC4ENTQ+Ajc1MxUeARcOAwcuAwcOA8guRFBFLhkvQitRK1wfFQ4rLi4UPUEuRVBG
+LhsuPyRRJ0wYBhAOCgEGDxwuJBQkHBACIygxJSMySzsjQjYnB2JeAhgaVggPDQg5OCIwJyc1SDYpRDMhB1ZRAhEQDR8bEgEDCgoEAwITHCMABQA5//0C5gLj
+ABEAHwAtADEAQwAAEy4DNTQ+AjcVDgEVFBYXNxQGBzU+ATU0Jic1HgETNDY3FQ4BFRQWFxUuAQkBIwEDHgMVFA4CBzU+ATU0JiepFyYeEhIeJhcTGhoTkjwt
+ExgYEy08pDsrERUUEis7AQf9uWYCSBMYKB8RER8pFxYcHRUBwQQZJjIdHTEmGAQ+ByohISsHUzhQCT8IKSEgKQg/CU/+BDdOC0EJKB4eKApACk8Cif0eAuL+
+QAMZJjMdHjImGQM+BSwjIiwFAAIASf/5Ao0C6AAoAE8AACEjJw4BBzU+ATcuASc1PgE1NCYnNTIeAhUOAwceARc+ATcXDgEHATQ+AjcVDgEVFBYXFQ4BFRQe
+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
+IwElNyEVIQGdyP65AUfJ/rkBAzwBp/5ZArX+uv64AUcBPHoAAAIAU//7AuEC4QAFAAoAABM1CQEVAQMnETMRUwFHAUf+ugE9egFDyP65AUfJ/rkBAzwBp/5Z
+AAAAAgCDAAAC4AJcAAUACgAAASERJxEhBwEHATUC4P4xjgHPwgErVv7VAc/+MY4Bzrb+1VYBK1YAAAACAFr//wK2AlwABQAKAAAFESE3IREnAScBMwIp/jGO
+Ac62/tVWAStWAQHPjv4xwv7VVgErAAAAAAAAGAEmAAEAAAAAAAAAWgC2AAEAAAAAAAEADwExAAEAAAAAAAIABwFRAAEAAAAAAAMAMwHBAAEAAAAAAAQAFwIl
+AAEAAAAAAAUADQJZAAEAAAAAAAYAFgKVAAEAAAAAAAgADgLKAAEAAAAAAAkADgL3AAEAAAAAAAwAFgM0AAEAAAAAAA0AkARtAAEAAAAAAA4AGgU0AAMAAQQJ
+AAAAtAAAAAMAAQQJAAEAHgERAAMAAQQJAAIADgFBAAMAAQQJAAMAZgFZAAMAAQQJAAQALgH1AAMAAQQJAAUAGgI9AAMAAQQJAAYALAJnAAMAAQQJAAgAHAKs
+AAMAAQQJAAkAHALZAAMAAQQJAAwALAMGAAMAAQQJAA0BIANLAAMAAQQJAA4ANAT+AEMAbwBwAHkAcgBpAGcAaAB0ACAAKABjACkAIAAyADAAMAA5ACwAIABN
+AGEAdAB0ACAATQBjAEkAbgBlAHIAbgBlAHkAIAA8AG0AYQB0AHQAQABwAGkAeABlAGwAcwBwAHIAZQBhAGQALgBjAG8AbQA+ACAAdwBpAHQAaAAgAFIAZQBz
+AGUAcgB2AGUAZAAgAEYAbwBuAHQAIABOAGEAbQBlACAAQQBsAGwAZQByAHQAYQAuAABDb3B5cmlnaHQgKGMpIDIwMDksIE1hdHQgTWNJbmVybmV5IDxtYXR0
+QHBpeGVsc3ByZWFkLmNvbT4gd2l0aCBSZXNlcnZlZCBGb250IE5hbWUgQWxsZXJ0YS4AAEEAbABsAGUAcgB0AGEAIABTAHQAZQBuAGMAaQBsAABBbGxlcnRh
+IFN0ZW5jaWwAAFIAZQBnAHUAbABhAHIAAFJlZ3VsYXIAAEYAbwBuAHQARgBvAHIAZwBlACAAMgAuADAAIAA6ACAAQQBsAGwAZQByAHQAYQAgAFMAdABlAG4A
+YwBpAGwAIABSAGUAZwB1AGwAYQByACAAOgAgADMAMAAtADkALQAyADAAMQAxAABGb250Rm9yZ2UgMi4wIDogQWxsZXJ0YSBTdGVuY2lsIFJlZ3VsYXIgOiAz
+MC05LTIwMTEAAEEAbABsAGUAcgB0AGEAIABTAHQAZQBuAGMAaQBsACAAUgBlAGcAdQBsAGEAcgAAQWxsZXJ0YSBTdGVuY2lsIFJlZ3VsYXIAAFYAZQByAHMA
+aQBvAG4AIAAxAC4AMAAyACAAAFZlcnNpb24gMS4wMiAAAEEAbABsAGUAcgB0AGEAUwB0AGUAbgBjAGkAbAAtAFIAZQBnAHUAbABhAHIAAEFsbGVydGFTdGVu
+Y2lsLVJlZ3VsYXIAAE0AYQB0AHQAIABNAGMASQBuAGUAcgBuAGUAeQAATWF0dCBNY0luZXJuZXkAAE0AYQB0AHQAIABNAGMASQBuAGUAcgBuAGUAeQAATWF0
+dCBNY0luZXJuZXkAAGgAdAB0AHAAOgAvAC8AcABpAHgAZQBsAHMAcAByAGUAYQBkAC4AYwBvAG0AAGh0dHA6Ly9waXhlbHNwcmVhZC5jb20AAFQAaABpAHMA
+IABGAG8AbgB0ACAAUwBvAGYAdAB3AGEAcgBlACAAaQBzACAAbABpAGMAZQBuAHMAZQBkACAAdQBuAGQAZQByACAAdABoAGUAIABTAEkATAAgAE8AcABlAG4A
+IABGAG8AbgB0ACAATABpAGMAZQBuAHMAZQAsACAAVgBlAHIAcwBpAG8AbgAgADEALgAxAC4AIABUAGgAaQBzACAAbABpAGMAZQBuAHMAZQAgAGkAcwAgAGEA
+dgBhAGkAbABhAGIAbABlACAAdwBpAHQAaAAgAGEAIABGAEEAUQAgAGEAdAA6ACAAaAB0AHQAcAA6AC8ALwBzAGMAcgBpAHAAdABzAC4AcwBpAGwALgBvAHIA
+ZwAvAE8ARgBMAABUaGlzIEZvbnQgU29mdHdhcmUgaXMgbGljZW5zZWQgdW5kZXIgdGhlIFNJTCBPcGVuIEZvbnQgTGljZW5zZSwgVmVyc2lvbiAxLjEuIFRo
+aXMgbGljZW5zZSBpcyBhdmFpbGFibGUgd2l0aCBhIEZBUSBhdDogaHR0cDovL3NjcmlwdHMuc2lsLm9yZy9PRkwAAGgAdAB0AHAAOgAvAC8AcwBjAHIAaQBw
+AHQAcwAuAHMAaQBsAC4AbwByAGcALwBPAEYATAAAaHR0cDovL3NjcmlwdHMuc2lsLm9yZy9PRkwAAAAAAAIAAAAAAAD/tAAzAAAAAAAAAAAAAAAAAAAAAAAA
+AAAA2QAAAAEAAgADAAQABQAHAAgACQAKAAsADAANAA4ADwAQABEAEgATABQAFQAWABcAGAAZABoAGwAcAB0AHgAfACAAIQAiACMAJAAlACYAJwAoACkAKgAr
+ACwALQAuAC8AMAAxADIAMwA0ADUANgA3ADgAOQA6ADsAPAA9AD4APwBAAEMARABFAEYARwBIAEkASgBLAEwATQBOAE8AUABRAFIAUwBUAFUAVgBXAFgAWQBa
+AFsAXABdAF8AowCEAIUAvQCWAI4AqQCNAN4AqgCiAK0AyQDHAK4AYgBjAGQAywBlAMgAygDPAMwAzQDOAOkAZgDTANAA0QCvAGcA8ADWANQA1QBoAOsA7QCJ
+AGoAaQBrAG0AbABuAG8AcQBwAHIAcwB1AHQAdgB3AOoAeAB6AHkAewB9AHwAuAB/AH4AgACBAOwA7gC6ANcA4gDjAOQA5QC7AOYA5wDYAOEA2wDcAN0A4ADZ
+AN8AsgCzALYAtwC0ALUAvgC/AQIBAwEEAQUBBgEHAQgBCQEKAQsBDAENAQ4BDwEQAREBEgETARQBFQEWARcBGAEZARoBGwEcAR0BHgEfBEV1cm8HZ2x5cGg0
+MQdnbHlwaDQyA2FpZARmb29kAnVwBXdhdGVyB3NoZWx0ZXIJdHJhbnNwb3J0BXdvbWFuA21hbglkb3ducmlnaHQFZnJ1aXQIZG93bmxlZnQFcmlnaHQEbGVm
+dAhnbHlwaDE2MwRkb3duCGdseXBoMTczCGdseXBoMTc0CGdseXBoMTc1CGdseXBoMTc2CGdseXBoMTc3CGdseXBoMTc4BnVwbGVmdAd1cHJpZ2h0CGdseXBo
+MTgxCGdseXBoMTgyCGdseXBoMTgzCGdseXBoMTg0AAAAAAADAAgAAgAQAAH//wADAAAAAQAAAAAAAQAAAA4AAAAYACAAAAACAAEAAQDYAAEABAAAAAIAAAAB
+AAAAAQAAAAEAAAAKABwAHgABbGF0bgAIAAQAAAAA//8AAAAAAAAAAQAAAAoAHgAsAAFsYXRuAAgABAAAAAD//wABAAAAAWtlcm4ACAAAAAEAAAABAAQAAgAA
+AAEACAABAW4ABAAAABwAQgBYAGIAaAByAHgAfgCIAI4AlACuAHgAvADGANAA1gDkAO4BCAEWARwBKgDkATABPgFIAVoBaAAFACn/9gA5//sAUgAFAFf/9gBZ
+//YAAgBQ//YAU//7AAEARwAFAAIALP/2ADYABQABAFn/9gABAEH/+wACAFEACgBTAAoAAQBO//YAAQBHAAoABgBB//sARP/7AEX/9gBP//YAWf/2AFr/9gAD
+ACP/7ABB//YAQ//2AAIAQf/2AE//9gACAEIABQBX//sAAQBEAAUAAwBB//sAS//7AFn/+wACAFj/9gBZ//YABgBE//sARf/7AEb/+wBK//YAT//NAFn/9gAD
+AEH/+wBW//sAV//7AAEAWf/7AAMATQAFAFAABQBZ//sAAQBRAAUAAwBBAAUAUgAFAFn/+wACAFb/+wBX//YABABB//EARf/2AEr/+wBP//YAAwBB//EAT//x
+AFX/9gABAFkABQABABwAIwAlACYAKAApACoAKwAvADAAOAA5ADoAOwBBAEIAQwBFAEYARwBIAEwATQBPAFAAUwBWAFcAWAAAAAAAAQAAAADJiW8xAAAAAMeB
+fKIAAAAAyqtEXw==
 </script>
