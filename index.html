@@ -2354,7 +2354,8 @@ const DXF = {
   holes: {           // mounting hole sizes, in inches, and what fits through them
     small: { label: "Small", inch: 0.135, shown: "0.135\"", fits: "1/8\" rivets, #4 fasteners, or M3 fasteners" },
     medium: { label: "Medium", inch: 0.1975, shown: "0.1975\"", fits: "3/16\" rivets, #8 fasteners, or M5 fasteners" },
-    large: { label: "Large", inch: 0.26, shown: "0.260\"", fits: "1/4\" rivets, 1/4\" fasteners, or M6 fasteners" }
+    large: { label: "Large", inch: 0.26, shown: "0.260\"", fits: "1/4\" rivets, 1/4\" fasteners, or M6 fasteners" },
+    xlarge: { label: "Extra large", inch: 0.4, shown: "0.400\"", fits: "3/8\" fasteners, or M10 fasteners" }
   }
 };
 const svgAtSize = (svg, w, h) => svg.replace("<svg ", `<svg width="${w}" height="${h}" `).replace(/ width="[\d.]+" height="[\d.]+">/, ">");

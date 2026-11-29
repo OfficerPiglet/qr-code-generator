@@ -23,6 +23,7 @@ A single-page QR code generator for print, screens and laser cutting.
     - **Small:** 0.135", for 1/8" rivets, #4 fasteners, or M3 fasteners
     - **Medium:** 0.1975", for 3/16" rivets, #8 fasteners, or M5 fasteners
     - **Large:** 0.260", for 1/4" rivets, 1/4" fasteners, or M6 fasteners
+    - **Extra large:** 0.400", for 3/8" fasteners, or M10 fasteners
 
     Previews of both pieces then show what gets cut out, what would fall out of the front (in red) and what hangs on strips of material under 0.5 mm wide (in orange). Warnings name the cause:
     - solid eye frames, which are closed rings that free the square inside; the dialog suggests Separate modules under Eye frame construction, with the module size below 100%, so the frames are made of modules with material between them
