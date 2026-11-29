@@ -8,8 +8,9 @@ and leaves every other letter whole, so C and S get no gaps:
   - the crossbar of an e comes away from the left side of its bowl, along the bowl's curve
   - O o 0 6 8 9 are cut through the middle of the counter, top and bottom
   - Q is cut through the top, and along its tail through the bottom
-  - the 4 gets a full-height stem, and the rest comes away from it along its edge: at the top and at the crossbar
-  - g becomes a single-story g: the q with a hooked tail, built from the font's own q and j
+  - the 4 is drawn again with straight strokes of even weight: a full-height stem, and a straight diagonal and the
+    crossbar standing a gap away from it, at the top and through the crossbar
+  - g becomes a single-story g: the q's bowl and stem with a round hooked tail as deep as the j's
   - any other counter (in @, %, Ø and the like) gets a slit across its middle
 
 The font is trimmed to Latin letters, its hinting is dropped (the new outlines would break it), and it is renamed
@@ -28,6 +29,7 @@ import unicodedata
 
 import pathops
 from fontTools import subset
+from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.recordingPen import RecordingPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
@@ -48,7 +50,7 @@ PLANS = {
     **{ch: [("seam", "left", "both")] for ch in "BDÐPRÞbpþ"},
     **{ch: [("seam", "right", "both")] for ch in "adqª"},
     "g": [("build", "single-story g"), ("seam", "right", "both")],
-    "4": [("build", "closed 4"), ("seam", "right", "both")],
+    "4": [("build", "stencil 4")],
     **{ch: [("through",)] for ch in "Oo0689"},
     "Q": [("up",), ("tail",)],
     "e": [("eye",)],
@@ -496,34 +498,70 @@ def stem_of(path):
     return None
 
 
-def closed_four(path):
-    """The 4 with its stem run straight up to the top: one upright bar that the diagonal meets"""
+def stencil_four(path):
+    """The 4 drawn again with straight strokes of even weight, from the font's own measures: the full-height stem; the
+    crossbar, its left part standing a gap away from the stem; and a straight diagonal as heavy as the stem and crossbar
+    on average, steep enough that the gap beside the stem only trims its top corner."""
     stem = stem_of(path)
     if stem is None:
-        return path
-    left, right, (left_y0, _) = stem
-    r = pathops.op(path, rect(left, left_y0, right, path.bounds[3]), pathops.PathOp.UNION)
+        return None
+    sl, sr, _ = stem
+    x0, _, x1, top = path.bounds
+    # the crossbar's top and bottom: the flat edges of the part that reaches past the stem on the right
+    stub = sorted(a[1] for c in contours_of(path) for a, b in c["lines"] if abs(a[1] - b[1]) < 0.5 and max(a[0], b[0]) > x1 - 1)
+    if len(stub) < 2:
+        return None
+    cb, ct = stub[0], stub[-1]
+    cut = sl - GAP
+    weight = ((sr - sl) + (ct - cb)) / 2
+    rise = top - ct
+    # the slope (run per rise) that brings the diagonal's inner edge to the gap a gap's height below the top
+    lo, hi = 0.0, 3.0
+    for _ in range(60):
+        slope = (lo + hi) / 2
+        if x0 + weight * math.hypot(1, slope) + slope * (rise - GAP) < cut:
+            lo = slope
+        else:
+            hi = slope
+    across = weight * math.hypot(1, slope)   # the diagonal's width along a level line
+    diagonal = polygon([(x0, ct), (x0 + slope * rise, top), (x0 + slope * rise + across, top), (x0 + across, ct)])
+    diagonal = pathops.op(diagonal, rect(x0 - 1, ct - 1, cut, top + 1), pathops.PathOp.INTERSECTION)
+    r = rect(sl, 0, sr, top)
+    for part in (rect(sl, cb, x1, ct), rect(x0, cb, cut, ct), diagonal):
+        r = pathops.op(r, part, pathops.PathOp.UNION)
     r.simplify(fix_winding=True)
     return r
 
 
 def single_story_g(q, j):
-    """A single-story g, like the q with a hooked tail: the q's bowl and stem above the baseline, and the j's hook below
-    it, moved under the q's stem and drawn out to reach a quarter of the way in under the bowl"""
-    qs, js = stem_of(q), stem_of(j)
-    if qs is None or js is None or abs((qs[1] - qs[0]) - (js[1] - js[0])) > 2:
+    """A single-story g: the q's bowl and stem above the baseline, and below it a hook that curves round out of the stem,
+    along the bottom and up to an upright cut end a quarter of the way in under the bowl, as deep as the j's"""
+    qs = stem_of(q)
+    if qs is None:
         return None
-    ql, qr, jl = qs[0], qs[1], js[0]
-    dx = ql - jl
-    reach = q.bounds[0] + 0.25 * (ql - q.bounds[0])
-    k = (ql - reach) / (ql - (j.bounds[0] + dx))
-
-    def move(p):
-        x = p[0] + dx
-        return (ql - (ql - x) * k if x < ql else x, p[1])
-
+    ql, qr = qs[0], qs[1]
+    weight = qr - ql
+    depth = j.bounds[1]                                  # how far a descender reaches below the baseline (negative)
+    x_end = q.bounds[0] + 0.25 * (ql - q.bounds[0])     # the cut end
+    x_low = ql - 0.4 * weight                           # the lowest point of the curve
+    inner_low = depth + 0.6 * weight                    # the inside of the hook at its lowest
+    end_low, end_high = 0.72 * depth, 0.3 * depth       # the cut end's bottom and top
+    hook = pathops.Path()
+    pen = Cu2QuPen(hook.getPen(), max_err=0.5)
+    pen.moveTo((ql, 2))
+    pen.lineTo((qr, 2))
+    pen.lineTo((qr, 0))
+    # outside: down the stem, round into the bottom, and rising toward the cut end
+    pen.curveTo((qr, 0.6 * depth), (x_low + 0.6 * (qr - x_low), depth), (x_low, depth))
+    pen.curveTo((x_low - 0.55 * (x_low - x_end), depth), (x_end + 0.16 * (x_low - x_end), depth * 0.93), (x_end, end_low))
+    # the cut end, upright like the j's
+    pen.lineTo((x_end, end_high))
+    # inside: along the top of the hook and round up into the stem
+    pen.curveTo((x_end + 0.2 * (x_low - x_end), end_high + 0.6 * (inner_low - end_high)), (x_low - 0.45 * (x_low - x_end), inner_low), (x_low, inner_low))
+    pen.curveTo((x_low + 0.6 * (ql - x_low), inner_low), (ql, inner_low + 0.6 * (-8 - inner_low)), (ql, -8))
+    pen.closePath()
+    hook.simplify(fix_winding=True)
     top = pathops.op(q, rect(ql - 1, -2 * upm, qr + 1, 0), pathops.PathOp.DIFFERENCE)   # the q without its descender
-    hook = mapped(pathops.op(j, rect(-2 * upm, -2 * upm, 2 * upm, 2), pathops.PathOp.INTERSECTION), move)
     g = pathops.op(top, hook, pathops.PathOp.UNION)
     g.simplify(fix_winding=True)
     return g
@@ -556,7 +594,7 @@ for name in font.getGlyphOrder():
         continue
     cuts = []
     for s in builds:
-        built = closed_four(path) if s[1] == "closed 4" else single_story_g(originals["q"], originals["j"])
+        built = stencil_four(path) if s[1] == "stencil 4" else single_story_g(originals["q"], originals["j"])
         if built is not None:
             path = built
             cuts.append(s[1])
