@@ -8,6 +8,7 @@ A single-page QR code generator for print, screens and laser cutting.
 
 - `index.html`: the generator, in one file. Open it in a browser; it needs no build step and no internet.
   - **Code sets:** press **+ Add codes** and pick as many types as you like (any mix of the 19 types, up to 20 codes) to make several codes that share one style. Each code has its own content and can have its own caption. **Same density for every code** keeps module and logo sizes matched across the set. **Download all** saves them as a ZIP.
+  - **Sizes:** every download is exactly the total width you set. SVGs carry the width in millimeters or inches, and PNGs record their resolution, so apps place them at that width.
   - **Projects:** **Save Project** saves every code and setting, logo included, in one `.json` file. **Open Project** loads it again, so you can change something (a color, say) and download the whole set again. The page keeps nothing in the browser: every visit and every reload starts from the defaults, and the browser asks before you leave or reload with changes you haven't saved as a project.
   - **Content types:** web links, text, email, phone, SMS, Wi-Fi, contacts, events and locations, plus social and payment profiles (Instagram, TikTok, Facebook, X, YouTube, LinkedIn, WhatsApp, Venmo, Cash App and PayPal) from just a username.
   - **Style:** a new page starts with black square modules at full size and solid square corner eyes. The eye center follows the eye frame's shape unless you tick **Use a different style for the eye center**.
@@ -16,7 +17,8 @@ A single-page QR code generator for print, screens and laser cutting.
   - **Caption fonts:** Sans, Bold sans, Serif, Monospace and **Bold stencil**. Bold stencil has a gap only where a letter encloses a counter, so the middles of letters stay attached when the caption is cut out, and letters like C and S stay whole. The gaps follow how each letter is built: the bowls of B, D, P, R, a, b, d, g, p and q come away from their stems along the stem's edge; the crossbar of the A comes away from its leg along the leg, and the e's from the left of its bowl, along the bowl's curve; O, o, 0, 6, 8 and 9 are cut through the middle, top and bottom; and the Q is cut through the top and along its tail. The 4 is redrawn with straight strokes of even weight and a full-height stem that the rest comes away from, and the g is the single-story kind, like the q with a round hooked tail. Downloaded SVGs and PNGs carry the font with them.
   - **DXF for laser cutting:** **DXF for laser cutting…** saves the selected code as two pieces, each its own DXF with cut lines only (no colors or fills). It isn't one of the regular downloads.
     - The **front** has a closed outline around every dark part, so those parts are cut out. The **backing** goes behind it and shows through the cuts.
-    - Both pieces share one outline: the code at the size you set (in millimeters, or inches if you set inches), inside a border with rounded corners. The border holds six mounting holes, one in each corner and one on each side. It's three hole widths wide, with each hole in its middle. The frame is never included.
+    - Both pieces have the design's own outline, exactly the total width you set (in millimeters, or inches if you set inches), with rounded corners. A frame isn't cut; its area is plain sheet.
+    - Six mounting holes sit in the quiet zone around the code: one at each of its corners and one halfway down each side. The pieces' corners are rounded around the corner holes.
     - If the design has a caption, the front cuts it too, in the design's caption font, so you add or remove it under Frame & caption. Where a letter's middle would fall out, like the inside of an O or an A, the preview shows it in red; choose Bold stencil as the caption font to keep the middles attached.
 
     Before saving, you choose the size of the mounting holes:
@@ -24,6 +26,8 @@ A single-page QR code generator for print, screens and laser cutting.
     - **Medium:** 0.1975", for 3/16" rivets, #8 fasteners, or M5 fasteners
     - **Large:** 0.260", for 1/4" rivets, 1/4" fasteners, or M6 fasteners
     - **Extra large:** 0.400", for 3/8" fasteners, or M10 fasteners
+
+    A size is greyed out when it doesn't fit across the quiet zone at the size you set, with 0.5 mm of material on each side of the hole; a bigger total width or a wider quiet zone makes room. With no room for even the Small holes, the pieces have none, and the dialog says so.
 
     Previews of both pieces then show what gets cut out, what would fall out of the front (in red) and what hangs on strips of material under 0.5 mm wide (in orange). Warnings name the cause:
     - solid eye frames, which are closed rings that free the square inside; the dialog suggests Separate modules under Eye frame construction, with the module size below 100%, so the frames are made of modules with material between them
