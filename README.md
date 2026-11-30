@@ -18,7 +18,7 @@ A single-page QR code generator for print, screens and laser cutting.
   - **DXF for laser cutting:** **DXF for laser cutting…** saves the selected code as two pieces, each its own DXF with cut lines only (no colors or fills). It isn't one of the regular downloads.
     - The **front** has a closed outline around every dark part, so those parts are cut out. The **backing** goes behind it and shows through the cuts.
     - Both pieces have the design's own outline, exactly the total width you set (in millimeters, or inches if you set inches), with rounded corners. A frame isn't cut; its area is plain sheet.
-    - Six mounting holes, each centered 1.5 hole widths in from the edge: one in each corner and one halfway down each side. The corners are rounded with a radius of 1.5 hole widths, around the corner holes.
+    - Six mounting holes, each centered 1.5 hole widths in from the edge and at least 1.5 hole widths from the QR code: one in each corner and one halfway down each side. The corners are rounded with a radius of 1.5 hole widths, around the corner holes; with no holes, the radius the Small holes would have.
     - If the design has a caption, the front cuts it too, in the design's caption font, so you add or remove it under Frame & caption. Where a letter's middle would fall out, like the inside of an O or an A, the preview shows it in red; choose Bold stencil as the caption font to keep the middles attached.
 
     Before saving, you choose the size of the mounting holes:
@@ -26,8 +26,9 @@ A single-page QR code generator for print, screens and laser cutting.
     - **Medium:** 0.1975", for 3/16" rivets, #8 fasteners, or M5 fasteners
     - **Large:** 0.260", for 1/4" rivets, 1/4" fasteners, or M6 fasteners
     - **Extra large:** 0.400", for 3/8" fasteners, or M10 fasteners
+    - **None:** no mounting holes.
 
-    A size is greyed out when its holes would come within 0.5 mm of the code, logo or caption, or of each other; a bigger total width or a wider quiet zone makes room. With no room for even the Small holes, the pieces have none, and the dialog says so.
+    A size is greyed out when a hole's center would be less than 1.5 hole widths from the QR code, or a hole would come within 0.5 mm of the caption or of another hole; a bigger total width or a wider quiet zone makes room. If the size you chose doesn't fit, the largest one that does is used; with no room for even the Small holes, the pieces have none, and the dialog says so.
 
     Previews of both pieces then show what gets cut out, what would fall out of the front (in red) and what hangs on strips of material under 0.5 mm wide (in orange). Warnings name the cause:
     - solid eye frames, which are closed rings that free the square inside; the dialog suggests Separate modules under Eye frame construction, with the module size below 100%, so the frames are made of modules with material between them

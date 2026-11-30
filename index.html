@@ -101,6 +101,10 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .seg button:disabled { opacity: .4; cursor: not-allowed; }
 .seg button small { display: block; font-family: var(--font-mono); font-size: 11px; opacity: .8; }
+/* the hole sizes wrap on a narrow screen: each row fills the width, and the 1px gaps draw the lines between buttons */
+#dxfHoles { gap: 1px; background: var(--line); }
+#dxfHoles button { flex: 1 1 auto; border-right: 0; background: var(--bg); }
+#dxfHoles button[aria-pressed="true"] { background: var(--accent); }
 /* smaller icon cards: eye frames, eye centers, gradient directions */
 .shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; }
 .shape-card { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 8px 4px 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
@@ -474,7 +478,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
     <p class="note" id="dxfAbout"></p>
     <div class="dxf-options">
       <div class="field">
-        <span class="lbl">Mounting holes: four corners and both sides, 1.5 hole widths in from the edge</span>
+        <span class="lbl">Mounting holes: four corners and both sides, 1.5 hole widths from the edge and from the code</span>
         <div class="seg" id="dxfHoles" role="group" aria-label="Mounting hole size"></div>
         <p class="note" id="dxfHoleNote"></p>
       </div>
@@ -2378,6 +2382,7 @@ const DXF = {
   maxPixels: 6e6,    // the drawing's most pixels (about 2450 × 2450), which dense codes reach at fewer pixels per module
   minStripMm: 0.5,   // material narrower than this can burn away or snap
   holeInset: 1.5,    // a mounting hole's center is this many hole widths in from the edge; the corners' radius too
+  holeToCode: 1.5,   // and at least this many hole widths from the QR code
   holes: {           // mounting hole sizes, in inches, and what fits through them
     small: { label: "Small", inch: 0.135, shown: "0.135\"", fits: "1/8\" rivets, #4 fasteners, or M3 fasteners" },
     medium: { label: "Medium", inch: 0.1975, shown: "0.1975\"", fits: "3/16\" rivets, #8 fasteners, or M5 fasteners" },
@@ -2414,9 +2419,14 @@ function segDist(px, py, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
-// Whether a size's holes keep minStripMm of material from every cut line (the code's, the logo's and the caption's
-// outlines, in the front's drawing) and from each other
+// Whether a size's holes fit: each center at least holeToCode hole widths from the QR code's square, and every hole
+// minStripMm of material from all other cut lines (the logo's and the caption's outlines, in the front's drawing) and
+// from each other
 function holesClear(cut, loops, hl) {
+  for (const [x, y] of hl.at) {
+    const dx = Math.max(cut.ox - x, 0, x - (cut.ox + cut.n)), dy = Math.max(cut.oy - y, 0, y - (cut.oy + cut.n));
+    if (Math.hypot(dx, dy) < DXF.holeToCode * hl.d) return false;
+  }
   const P = cut.P, gap = DXF.minStripMm / cut.mmPerPx, R = hl.d / 2 * P;
   const at = hl.at.map(([x, y]) => [x * P + cut.sx, y * P + cut.sy]);
   for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++)
@@ -2703,10 +2713,10 @@ async function dxfResult(Q, opts) {
   };
   const loops = traceLoops(cut.m, cut.w, cut.h).map((pts) => ({ layer: layerOf(pts), pts }));
   if (cut.cap) for (const pts of traceLoops(cut.cap.m, cut.cap.w, cut.cap.h)) loops.push({ layer: "CAPTION", pts: cut.cap.toMain(pts) });
-  // the hole sizes whose holes keep clear of the cut lines, smallest first; the size chosen if it fits, otherwise the
-  // largest that does, or none
+  // the hole sizes that fit, smallest first; the size chosen if it fits, otherwise the largest that does, or none (and
+  // none when no holes are wanted)
   const fit = Object.keys(DXF.holes).filter((k) => holesClear(cut, loops, holesFor(pl, k)));
-  const size = fit.includes(opts.holes) ? opts.holes : fit[fit.length - 1] || null, hl = holesFor(pl, size);
+  const size = !opts.holes ? null : fit.includes(opts.holes) ? opts.holes : fit[fit.length - 1] || null, hl = holesFor(pl, size);
   // the drawing's pixels in the piece's units, y up
   const outline = outlineShapes(pl, hl, u), units = (pts) => pts.map(([x, y]) => [(x - cut.sx) / P * u, (pl.H - (y - cut.sy) / P) * u]);
   const front = outline.concat(loops.map((l) => ({ layer: l.layer, pts: units(l.pts) })));
@@ -2724,7 +2734,7 @@ async function dxfResult(Q, opts) {
   if (count.caption) issues.push({ level: "bad", text: `${count.caption} ${s(count.caption, "part", "parts")} inside the caption's letters will fall out, like the middle of an O or an A. ` +
     (S.capFont === "stencil" ? "A bigger caption or print size widens the stencil font's bridges." : "Choose Bold stencil as the caption font under Frame & caption: its letters have bridges that hold them.") });
   if (fragiles) issues.push({ level: "warn", text: `${fragiles} ${s(fragiles, "part hangs", "parts hang")} on strips of material thinner than ${DXF.minStripMm} mm, which can burn away or snap. A bigger print size widens them, and so does a smaller module size for the strips between modules.` });
-  if (!size) issues.push({ level: "warn", text: `There's no room for the mounting holes: even the Small holes, centered ${DXF.holeInset} hole widths in from the edge, would come within ${DXF.minStripMm} mm of the code${pl.caption ? " or caption" : ""}. A bigger total width or a wider quiet zone makes room for them.` });
+  if (opts.holes && !size) issues.push({ level: "warn", text: `There's no room for mounting holes: each needs ${DXF.holeInset} hole widths from the edge and ${DXF.holeToCode} from the code${pl.caption ? ", clear of the caption" : ""}, and even the Small ones don't fit. A bigger total width or a wider quiet zone makes room for them, or choose None.` });
   if (cut.logoK && !/^data:image\/svg\+xml/.test(S.logo)) issues.push({ level: "warn", text: "The logo is a bitmap image, not a vector, so its cut outline is traced from its pixels and can come out jagged. An SVG or DXF logo cuts cleanly." });
   return { cut, pl, hl, fit, size, loops, front, backing: outline, ext: [pl.W * u, pl.H * u], inches, fall, capFall, issues };
 }
@@ -2750,30 +2760,32 @@ function piecePreview(res, isFront) {
 // the dialog: options stay as chosen while the page is open
 const dxfChoice = { holes: "small" };
 let dxfRun = 0, dxfLast = null;
-for (const [key, h] of Object.entries(DXF.holes)) {
+for (const [key, label, shown] of [...Object.entries(DXF.holes).map(([k, h]) => [k, h.label, h.shown]), ["none", "None", "no holes"]]) {
   const b = document.createElement("button"), sm = document.createElement("small");
-  b.type = "button"; b.dataset.v = key; b.textContent = h.label; sm.textContent = h.shown; b.appendChild(sm);
+  b.type = "button"; b.dataset.v = key; b.textContent = label; sm.textContent = shown; b.appendChild(sm);
   b.addEventListener("click", () => { dxfChoice.holes = key; syncHoleButtons(); refreshDxf(); });
   $("dxfHoles").appendChild(b);
 }
-// The hole buttons: until the cut lines are worked out, the size chosen; then the sizes whose holes keep clear of them.
+// The hole buttons: until the cut lines are worked out, the choice; then the sizes that fit, with None always there.
 // The choice itself is kept, so a size that doesn't fit now comes back when the design grows.
 function syncHoleButtons(res) {
-  const fit = res ? res.fit : Object.keys(DXF.holes), size = res ? res.size : dxfChoice.holes;
+  const sizes = Object.keys(DXF.holes), none = dxfChoice.holes === "none";
+  const fit = res ? res.fit : sizes, size = res ? res.size : none ? null : dxfChoice.holes;
   for (const b of $("dxfHoles").children) {
-    b.disabled = !fit.includes(b.dataset.v);
-    b.setAttribute("aria-pressed", String(b.dataset.v === size));
+    b.disabled = b.dataset.v !== "none" && !fit.includes(b.dataset.v);
+    b.setAttribute("aria-pressed", String(b.dataset.v === (none ? "none" : size)));
   }
-  const room = "a bigger total width or a wider quiet zone makes room";
-  const missing = Object.keys(DXF.holes).filter((k) => !fit.includes(k)).map((k) => DXF.holes[k].label);
+  const missing = sizes.filter((k) => !fit.includes(k)).map((k) => DXF.holes[k].label);
   const names = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0];
-  $("dxfHoleNote").textContent = !size ? `No size fits: ${room} for holes.`
-    : `${DXF.holes[size].shown} holes, for ${DXF.holes[size].fits}.` +
-      (missing.length ? ` ${names} holes would come too close to the code${res && res.pl.caption ? " or caption" : ""}; ${room} for them.` : "");
+  const rule = `holes sit ${DXF.holeInset} hole widths in from the edge and need ${DXF.holeToCode} hole widths to the code` +
+    `${res && res.pl.caption ? ", clear of the caption" : ""}; a bigger total width or a wider quiet zone makes room`;
+  $("dxfHoleNote").textContent = none ? "No mounting holes."
+    : !size ? `No size fits: ${rule}. Or choose None.`
+    : `${DXF.holes[size].shown} holes, for ${DXF.holes[size].fits}.` + (missing.length ? ` ${names} don't fit: ${rule}.` : "");
 }
 async function refreshDxf() {
   const run = ++dxfRun, Q = current;
-  const opts = { holes: dxfChoice.holes };
+  const opts = { holes: dxfChoice.holes === "none" ? null : dxfChoice.holes };
   $("dxfSaveFront").disabled = $("dxfSaveBack").disabled = true; dxfLast = null;
   $("dxfPreviewFront").textContent = "Drawing the cut lines…"; $("dxfPreviewBack").textContent = "";
   $("dxfLegend").textContent = ""; $("dxfIssues").innerHTML = ""; $("dxfStatus").textContent = "";
