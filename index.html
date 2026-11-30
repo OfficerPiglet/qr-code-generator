@@ -474,7 +474,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
     <p class="note" id="dxfAbout"></p>
     <div class="dxf-options">
       <div class="field">
-        <span class="lbl">Mounting holes, in the quiet zone: four corners and both sides</span>
+        <span class="lbl">Mounting holes: four corners and both sides, 1.5 hole widths in from the edge</span>
         <div class="seg" id="dxfHoles" role="group" aria-label="Mounting hole size"></div>
         <p class="note" id="dxfHoleNote"></p>
       </div>
@@ -2367,9 +2367,9 @@ $("projectFile").addEventListener("change", async (e) => {
 
 /* ---------- DXF for laser cutting ---------- */
 // Two pieces cut from sheets, each its own DXF: a front with the code's dark parts cut out, and a backing behind it that
-// shows through them. Both have the design's own outline, exactly the width set, with rounded corners and six mounting
-// holes in the quiet zone around the code: one at each of its corners and one halfway down each side. A frame isn't cut;
-// its area is plain sheet. The front's cut lines come from a black-and-
+// shows through them. Both have the design's own outline, exactly the width set, and six mounting holes, each centered
+// holeInset hole widths in from the edge: one in each corner and one halfway down each side, with the corners rounded
+// around them. A frame isn't cut; its area is plain sheet. The front's cut lines come from a black-and-
 // white drawing of the code traced into closed outlines, one around each dark part, so modules that touch become one
 // shape. The same drawing shows what would fall out of the front: light parts walled in by cuts, and parts hanging on
 // strips too thin to last.
@@ -2377,6 +2377,7 @@ const DXF = {
   pxPerModule: 20,   // drawing resolution: outlines land within about a twentieth of a module
   maxPixels: 6e6,    // the drawing's most pixels (about 2450 × 2450), which dense codes reach at fewer pixels per module
   minStripMm: 0.5,   // material narrower than this can burn away or snap
+  holeInset: 1.5,    // a mounting hole's center is this many hole widths in from the edge; the corners' radius too
   holes: {           // mounting hole sizes, in inches, and what fits through them
     small: { label: "Small", inch: 0.135, shown: "0.135\"", fits: "1/8\" rivets, #4 fasteners, or M3 fasteners" },
     medium: { label: "Medium", inch: 0.1975, shown: "0.1975\"", fits: "3/16\" rivets, #8 fasteners, or M5 fasteners" },
@@ -2395,30 +2396,44 @@ function monoCodeSvg(Q) {
   try { return buildSVG(Q, false, "dxfmono"); } finally { Object.assign(S, keep); }
 }
 // The pieces' outline, in modules: the design's own, frame and caption band included, so the pieces are exactly the
-// width set. The mounting holes sit in the middle of the quiet zone around the code: at its four corners and halfway down
-// each side. The piece's corners are rounded around the corner holes. opts.holes names a size that fits (see
-// holesThatFit), or none for no holes.
-function pieceLayout(Q, opts) {
+// width set
+function pieceLayout(Q) {
   const code = Q.code || activeCode(), C = layout(Q.n, code), modMm = physical() / C.W;
-  const d = opts.holes ? DXF.holes[opts.holes].inch * 25.4 / modMm : 0;
-  const [bx, by] = C.codeBox, left = bx + C.q / 2, right = bx + C.codeW - C.q / 2;
-  const top = by + C.q / 2, bottom = by + C.codeW - C.q / 2, middle = by + C.codeW / 2;
-  return { code, C, W: C.W, H: C.H, d, r: left, modMm, caption: C.capY != null,
-    holes: d ? [[left, top], [right, top], [left, bottom], [right, bottom], [left, middle], [right, middle]] : [] };
+  return { code, C, W: C.W, H: C.H, modMm, caption: C.capY != null };
 }
-// the quiet zone's width, in millimeters, and the mounting hole sizes that fit across it with minStripMm of material on
-// each side, smallest first
-function quietZoneMm(Q) { const L = layout(Q.n, Q.code || activeCode()); return L.q * physical() / L.W; }
-function holesThatFit(Q) {
-  const quiet = quietZoneMm(Q);
-  return Object.keys(DXF.holes).filter((k) => DXF.holes[k].inch * 25.4 + 2 * DXF.minStripMm <= quiet + 1e-9);
+// A size's mounting holes, in modules: each centered holeInset hole widths in from the piece's edges, in its four corners
+// and halfway down each side, and the corners rounded to that same radius, around the corner holes. With no size there
+// are no holes, and the corners keep the smallest size's radius.
+function holesFor(pl, key) {
+  const d = DXF.holes[key || "small"].inch * 25.4 / pl.modMm, c = DXF.holeInset * d, { W, H } = pl;
+  return { key, d, r: Math.min(c, W / 2, H / 2),
+    at: key ? [[c, c], [W - c, c], [c, H - c], [W - c, H - c], [c, H / 2], [W - c, H / 2]] : [] };
 }
-// a length for the dialog, in the unit the design is set in
-const lengthText = (mm) => (S.unit === "in" ? `${+(mm / 25.4).toFixed(2)}"` : `${+mm.toFixed(1)} mm`);
-// what makes room for holes: a wider quiet zone, and a bigger total width too once there is a quiet zone to grow
-const roomFor = (Q, what) => (quietZoneMm(Q) > 0
-  ? `The quiet zone is ${lengthText(quietZoneMm(Q))} wide; a bigger total width or a wider quiet zone makes room for ${what}.`
-  : `There's no quiet zone; widening it under Size makes room for ${what}.`);
+// the distance from a point to a line segment
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+// Whether a size's holes keep minStripMm of material from every cut line (the code's, the logo's and the caption's
+// outlines, in the front's drawing) and from each other
+function holesClear(cut, loops, hl) {
+  const P = cut.P, gap = DXF.minStripMm / cut.mmPerPx, R = hl.d / 2 * P;
+  const at = hl.at.map(([x, y]) => [x * P + cut.sx, y * P + cut.sy]);
+  for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++)
+    if (Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]) < 2 * R + gap) return false;
+  for (const [hx, hy] of at) {
+    let inCut = false;
+    for (const { pts } of loops) {
+      for (let k = 0; k < pts.length; k++) {
+        const [ax, ay] = pts[k], [bx, by] = pts[(k + 1) % pts.length];
+        if (segDist(hx, hy, ax, ay, bx, by) < R + gap) return false;
+        if ((ay > hy) !== (by > hy) && hx < ax + (hy - ay) * (bx - ax) / (by - ay)) inCut = !inCut;
+      }
+    }
+    if (inCut) return false;   // the whole hole inside a cut part
+  }
+  return true;
+}
 // the caption's letters in the design's caption font, each line where the design draws it
 async function drawCaptionCut(x, pl, P, sx, sy) {
   const lines = captionLines(pl.code), stencil = S.capFont === "stencil", fs = +S.capSize * P;
@@ -2459,8 +2474,8 @@ async function captionCut(pl, P, sx, sy) {
 // The front's cut drawing: m[i] = 1 where the laser cuts the sheet away. It covers the whole design at P pixels per
 // module; a frame stays uncut sheet, and the caption itself is drawn on its own (see captionCut). A point (X, Y) of the design, in modules, is pixel (X·P + sx, Y·P + sy): the shift puts the code's box on
 // whole pixels, so square modules trace exactly.
-async function cutFront(Q, opts) {
-  const pl = pieceLayout(Q, opts), C = pl.C, mono = monoCodeSvg(Q);
+async function cutFront(Q) {
+  const pl = pieceLayout(Q), C = pl.C, mono = monoCodeSvg(Q);
   const P = Math.max(4, Math.min(DXF.pxPerModule, Math.floor(Math.sqrt(DXF.maxPixels / (C.W * C.H)))));
   const ix = Math.round(C.codeBox[0] * P), iy = Math.round(C.codeBox[1] * P), sx = ix - C.codeBox[0] * P, sy = iy - C.codeBox[1] * P;
   const w = Math.ceil(C.W * P + sx), h = Math.ceil(C.H * P + sy), cv = document.createElement("canvas");
@@ -2667,17 +2682,17 @@ function buildDxf(shapes, ext, inches) {
   g(0, "ENDSEC"); g(0, "EOF");
   return out.join("\r\n") + "\r\n";
 }
-// the outline (its rounded corners as quarter-circle bulges) and the six holes, in drawing units (u per module), y up
-function outlineShapes(pl, u) {
-  const W = pl.W * u, H = pl.H * u, r = pl.r * u, q = Math.tan(Math.PI / 8);
+// the outline (its rounded corners as quarter-circle bulges) and the holes, in drawing units (u per module), y up
+function outlineShapes(pl, hl, u) {
+  const W = pl.W * u, H = pl.H * u, r = hl.r * u, q = Math.tan(Math.PI / 8);
   const outline = r > 0
     ? { layer: "OUTLINE", pts: [[r, 0], [W - r, 0], [W, r], [W, H - r], [W - r, H], [r, H], [0, H - r], [0, r]], bulge: [0, q, 0, q, 0, q, 0, q] }
     : { layer: "OUTLINE", pts: [[0, 0], [W, 0], [W, H], [0, H]] };
-  return [outline].concat(pl.holes.map(([hx, hy]) => ({ layer: "HOLES", circle: [hx * u, (pl.H - hy) * u, pl.d / 2 * u] })));
+  return [outline].concat(hl.at.map(([hx, hy]) => ({ layer: "HOLES", circle: [hx * u, (pl.H - hy) * u, hl.d / 2 * u] })));
 }
 // both pieces for the chosen options: their DXF shapes, the front's drawing, what falls out of it, and warnings
 async function dxfResult(Q, opts) {
-  const cut = await cutFront(Q, opts), pl = cut.pl, P = cut.P, inches = S.unit === "in", u = pl.modMm / (inches ? 25.4 : 1);
+  const cut = await cutFront(Q), pl = cut.pl, P = cut.P, inches = S.unit === "in", u = pl.modMm / (inches ? 25.4 : 1);
   const inCode = (x, y) => { const X = (x - cut.sx) / P - cut.ox, Y = (y - cut.sy) / P - cut.oy; return X >= 0 && Y >= 0 && X <= cut.n && Y <= cut.n; };
   // outlines outside the code are the caption's letters; inside it, the logo's or the code's
   const layerOf = (pts) => {
@@ -2688,8 +2703,12 @@ async function dxfResult(Q, opts) {
   };
   const loops = traceLoops(cut.m, cut.w, cut.h).map((pts) => ({ layer: layerOf(pts), pts }));
   if (cut.cap) for (const pts of traceLoops(cut.cap.m, cut.cap.w, cut.cap.h)) loops.push({ layer: "CAPTION", pts: cut.cap.toMain(pts) });
+  // the hole sizes whose holes keep clear of the cut lines, smallest first; the size chosen if it fits, otherwise the
+  // largest that does, or none
+  const fit = Object.keys(DXF.holes).filter((k) => holesClear(cut, loops, holesFor(pl, k)));
+  const size = fit.includes(opts.holes) ? opts.holes : fit[fit.length - 1] || null, hl = holesFor(pl, size);
   // the drawing's pixels in the piece's units, y up
-  const outline = outlineShapes(pl, u), units = (pts) => pts.map(([x, y]) => [(x - cut.sx) / P * u, (pl.H - (y - cut.sy) / P) * u]);
+  const outline = outlineShapes(pl, hl, u), units = (pts) => pts.map(([x, y]) => [(x - cut.sx) / P * u, (pl.H - (y - cut.sy) / P) * u]);
   const front = outline.concat(loops.map((l) => ({ layer: l.layer, pts: units(l.pts) })));
   const fall = fallOut(cut), capFall = cut.cap ? fallOut(cut.cap) : null, count = {};
   for (const a of fall.islands) { const p = placeOf(a, cut); count[p] = (count[p] || 0) + 1; }
@@ -2705,17 +2724,17 @@ async function dxfResult(Q, opts) {
   if (count.caption) issues.push({ level: "bad", text: `${count.caption} ${s(count.caption, "part", "parts")} inside the caption's letters will fall out, like the middle of an O or an A. ` +
     (S.capFont === "stencil" ? "A bigger caption or print size widens the stencil font's bridges." : "Choose Bold stencil as the caption font under Frame & caption: its letters have bridges that hold them.") });
   if (fragiles) issues.push({ level: "warn", text: `${fragiles} ${s(fragiles, "part hangs", "parts hang")} on strips of material thinner than ${DXF.minStripMm} mm, which can burn away or snap. A bigger print size widens them, and so does a smaller module size for the strips between modules.` });
-  if (!opts.holes) issues.push({ level: "warn", text: `There's no room for the mounting holes: even the Small holes need a quiet zone ${lengthText(DXF.holes.small.inch * 25.4 + 2 * DXF.minStripMm)} wide. ${roomFor(Q, "them")}` });
+  if (!size) issues.push({ level: "warn", text: `There's no room for the mounting holes: even the Small holes, centered ${DXF.holeInset} hole widths in from the edge, would come within ${DXF.minStripMm} mm of the code${pl.caption ? " or caption" : ""}. A bigger total width or a wider quiet zone makes room for them.` });
   if (cut.logoK && !/^data:image\/svg\+xml/.test(S.logo)) issues.push({ level: "warn", text: "The logo is a bitmap image, not a vector, so its cut outline is traced from its pixels and can come out jagged. An SVG or DXF logo cuts cleanly." });
-  return { cut, pl, loops, front, backing: outline, ext: [pl.W * u, pl.H * u], inches, fall, capFall, issues };
+  return { cut, pl, hl, fit, size, loops, front, backing: outline, ext: [pl.W * u, pl.H * u], inches, fall, capFall, issues };
 }
 // A piece's preview, in modules: the outline, holes and (on the front) the cut parts in gray with black edges; on the
 // front, what falls out in red and what hangs on thin strips in orange.
 function piecePreview(res, isFront) {
-  const { cut, pl } = res, stroke = ' stroke="#000000" stroke-width="1" vector-effect="non-scaling-stroke"';
+  const { cut, pl, hl } = res, stroke = ' stroke="#000000" stroke-width="1" vector-effect="non-scaling-stroke"';
   const path = (ls) => ls.map((pts) => "M" + pts.map(([x, y]) => x + " " + y).join("L") + "Z").join("");
-  let body = `<path d="${rr(0, 0, pl.W, pl.H, pl.r)}" fill="#ffffff"${stroke}/>` +
-    `<path d="${pl.holes.map(([x, y]) => circleAt(x, y, pl.d / 2)).join("")}" fill="#d4d4d4"${stroke}/>`;
+  let body = `<path d="${rr(0, 0, pl.W, pl.H, hl.r)}" fill="#ffffff"${stroke}/>` +
+    `<path d="${hl.at.map(([x, y]) => circleAt(x, y, hl.d / 2)).join("")}" fill="#d4d4d4"${stroke}/>`;
   if (isFront) {
     // the drawing's outlines, in its pixels, placed inside the border
     let cuts = `<path d="${path(res.loops.map((l) => l.pts))}" fill="#d4d4d4" fill-rule="evenodd"${stroke}/>`;
@@ -2737,24 +2756,24 @@ for (const [key, h] of Object.entries(DXF.holes)) {
   b.addEventListener("click", () => { dxfChoice.holes = key; syncHoleButtons(); refreshDxf(); });
   $("dxfHoles").appendChild(b);
 }
-// The size in use: the one chosen if it fits in the quiet zone, otherwise the largest that does, or none. The choice
-// itself is kept, so it comes back when the design grows.
-function holeSize() {
-  const fit = holesThatFit(current);
-  return fit.includes(dxfChoice.holes) ? dxfChoice.holes : fit[fit.length - 1] || null;
-}
-function syncHoleButtons() {
-  const fit = holesThatFit(current), size = holeSize();
+// The hole buttons: until the cut lines are worked out, the size chosen; then the sizes whose holes keep clear of them.
+// The choice itself is kept, so a size that doesn't fit now comes back when the design grows.
+function syncHoleButtons(res) {
+  const fit = res ? res.fit : Object.keys(DXF.holes), size = res ? res.size : dxfChoice.holes;
   for (const b of $("dxfHoles").children) {
     b.disabled = !fit.includes(b.dataset.v);
     b.setAttribute("aria-pressed", String(b.dataset.v === size));
   }
-  $("dxfHoleNote").textContent = !size ? roomFor(current, "holes")
-    : `${DXF.holes[size].shown} holes, for ${DXF.holes[size].fits}.` + (fit.length < Object.keys(DXF.holes).length ? " " + roomFor(current, "larger ones") : "");
+  const room = "a bigger total width or a wider quiet zone makes room";
+  const missing = Object.keys(DXF.holes).filter((k) => !fit.includes(k)).map((k) => DXF.holes[k].label);
+  const names = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}` : missing[0];
+  $("dxfHoleNote").textContent = !size ? `No size fits: ${room} for holes.`
+    : `${DXF.holes[size].shown} holes, for ${DXF.holes[size].fits}.` +
+      (missing.length ? ` ${names} holes would come too close to the code${res && res.pl.caption ? " or caption" : ""}; ${room} for them.` : "");
 }
 async function refreshDxf() {
   const run = ++dxfRun, Q = current;
-  const opts = { holes: holeSize() };
+  const opts = { holes: dxfChoice.holes };
   $("dxfSaveFront").disabled = $("dxfSaveBack").disabled = true; dxfLast = null;
   $("dxfPreviewFront").textContent = "Drawing the cut lines…"; $("dxfPreviewBack").textContent = "";
   $("dxfLegend").textContent = ""; $("dxfIssues").innerHTML = ""; $("dxfStatus").textContent = "";
@@ -2765,7 +2784,8 @@ async function refreshDxf() {
   const u = res.inches ? "in" : "mm", num = (v) => +v.toFixed(res.inches ? 2 : 1), paths = res.loops.length;
   $("dxfAbout").textContent = `Two pieces, each its own DXF: a front with each dark part ${S.codes.length > 1 ? "of " + Q.code.name + " " : ""}cut out, and a backing that shows through the cuts. ` +
     `Both are ${num(res.ext[0])} × ${num(res.ext[1])} ${u}, the size you set${S.unit === "px" ? " (pixels counted at 96 per inch)" : ""}, ` +
-    `with ${opts.holes ? `six ${DXF.holes[opts.holes].shown} mounting holes in the quiet zone around the code` : "no mounting holes"}. The front has ${paths} cut ${paths === 1 ? "path" : "paths"}. Cut lines only, no colors or fills.`;
+    `with ${res.size ? `six ${DXF.holes[res.size].shown} mounting holes` : "no mounting holes"}. The front has ${paths} cut ${paths === 1 ? "path" : "paths"}. Cut lines only, no colors or fills.`;
+  syncHoleButtons(res);
   $("dxfPreviewFront").innerHTML = piecePreview(res, true);
   $("dxfPreviewBack").innerHTML = piecePreview(res, false);
   const red = res.fall.islands.length + (res.capFall ? res.capFall.islands.length : 0);
@@ -2780,7 +2800,7 @@ async function refreshDxf() {
 }
 $("dxfOpen").addEventListener("click", () => {
   if (!current) return;
-  syncHoleButtons();
+  syncHoleButtons(null);
   $("dxfDialog").showModal();
   refreshDxf();
 });
